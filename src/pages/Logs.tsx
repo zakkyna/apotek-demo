@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db';
-import { Empty, useApp } from '../ui';
+import { Empty, useApp, Tabs, Period } from '../ui';
 import { tgl, jam, ymd, rp, startOfDay, DAY } from '../lib/fmt';
 
 const fmtV = (v: any) => (v === null || v === undefined || v === '' ? '–' : /^\d+(\.\d+)?$/.test(String(v)) && Number(v) >= 1000 ? Number(v).toLocaleString('id-ID') : String(v));
@@ -17,10 +17,10 @@ export function Changes() {
   return (
     <div className="page">
       <div className="page-h"><h1>Riwayat perubahan</h1></div>
-      <p className="page-sub">Setiap perubahan harga, data barang, resep racikan, diskon member dan promo tercatat di sini: sebelumnya apa, diubah jadi apa, oleh siapa, kapan.</p>
+      <p className="page-sub info-src">Setiap perubahan harga, data barang, resep racikan, diskon member dan promo tercatat di sini: sebelumnya apa, diubah jadi apa, oleh siapa, kapan.</p>
       <div className="row wrap"><select value={ent} onChange={(e) => setEnt(e.target.value)}><option value="">Semua jenis</option>{ents.map((e) => <option key={e}>{e}</option>)}</select><input className="search grow" placeholder="Cari nama barang" value={q} onChange={(e) => setQ(e.target.value)} /></div>
       {!rows.length ? <Empty title="Belum ada perubahan">Perubahan harga atau data barang akan muncul di sini.</Empty> : <div className="scroll"><table>
-        <thead><tr><th>Waktu</th><th>Jenis</th><th>Barang / data</th><th>Yang diubah</th><th>Sebelumnya</th><th>Menjadi</th><th>Oleh</th></tr></thead>
+        <thead><tr><th className="nl">Waktu</th><th className="hm">Jenis</th><th className="ti">Barang / data</th><th className="nl">Yang diubah</th><th>Sebelumnya</th><th className="mv">Menjadi</th><th>Oleh</th></tr></thead>
         <tbody>{rows.slice(0, 300).map((c) => <tr key={c.id}><td>{jam(c.createdAt)}</td><td>{c.entitas}</td><td>{c.label}</td><td>{FIELD[c.field] || c.field}</td><td className="muted">{fmtV(c.nilaiLama)}</td><td><b>{fmtV(c.nilaiBaru)}</b></td><td>{c.userNama}</td></tr>)}</tbody>
       </table></div>}
     </div>
@@ -70,10 +70,10 @@ export function Activity() {
   return (
     <div className="page">
       <div className="page-h"><h1>Catatan aktivitas</h1></div>
-      <p className="page-sub">Siapa melakukan apa, kapan, dari perangkat mana, dan apa yang berubah (sebelum dan sesudah). Catatan hanya bisa bertambah, tidak bisa diubah atau dihapus.</p>
-      <div className="tabs"><button className={tab === 'akun' ? 'act' : ''} onClick={() => setTab('akun')}>Per akun</button><button className={tab === 'semua' ? 'act' : ''} onClick={() => setTab('semua')}>Semua catatan</button></div>
+      <p className="page-sub info-src">Siapa melakukan apa, kapan, dari perangkat mana, dan apa yang berubah (sebelum dan sesudah). Catatan hanya bisa bertambah, tidak bisa diubah atau dihapus.</p>
+      <Tabs items={[['akun', 'Per akun'], ['semua', 'Semua catatan']]} value={tab} onChange={setTab} />
       {tab === 'akun' ? <>
-        <div className="tabs">{RANGES.map(([k, l]) => <button key={k} className={range === k ? 'act' : ''} onClick={() => setRange(k)}>{l}</button>)}</div>
+        <div className="range-bar"><Period items={RANGES} value={range} onChange={setRange} /></div>
         <div className="acc-grid">{users.map((x) => {
           const mine = inRange.filter((a) => a.userId === x.id);
           const cnt = (n: string) => mine.filter((a) => a.aksi === n).length;
@@ -95,7 +95,7 @@ export function Activity() {
         </div>
         {who && <p className="hint">Menampilkan catatan {who.nama}. <button className="link" onClick={() => setU('')}>Tampilkan semua akun</button></p>}
         {!rows.length ? <Empty title="Tidak ada aktivitas">Coba ganti tanggal, jenis aktivitas atau nama akun.</Empty> : <div className="scroll"><table className="log-tbl">
-          <thead><tr><th>Waktu</th><th>Akun</th><th>Aktivitas</th><th>Keterangan</th><th>Perangkat</th></tr></thead>
+          <thead><tr><th className="nl">Waktu</th><th className="nl">Akun</th><th className="ti">Aktivitas</th><th className="nl">Keterangan</th><th>Perangkat</th></tr></thead>
           <tbody>{rows.slice(0, 300).map((a) => <tr key={a.id}><td>{jam(a.createdAt)}</td><td>{a.userNama}{a.disetujuiNama ? <div className="muted small">disetujui {a.disetujuiNama}</div> : null}</td><td>{a.aksi}</td><td className="small">{a.detail}<ChangeList list={a.perubahan} /></td><td className="muted small">{a.deviceId || '–'}</td></tr>)}</tbody>
         </table></div>}
         {rows.length > 300 && <p className="muted small">Hanya 300 catatan terbaru yang ditampilkan. Persempit dengan tanggal atau jenis aktivitas.</p>}

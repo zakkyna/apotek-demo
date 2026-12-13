@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db';
-import { useApp, actorOf, useAsync, MoneyInput, Badge, Empty, Hint } from '../ui';
+import { useApp, actorOf, useAsync, MoneyInput, Badge, Empty, Hint, Tabs, Period, More } from '../ui';
 import { rp, tgl, ymd, addDays, jam } from '../lib/fmt';
 import { ACC, ACCOUNTS, accName, balances, METODE, metodeNama, addExpense } from '../lib/core';
 import { plFromBalances, saleProfit, saleDiscount, inRange, toCSV, download, salesCSV } from '../lib/report';
@@ -27,10 +27,11 @@ export function Reports() {
   if (can('finance.entry')) tabs.push(['biaya', 'Catat biaya & modal']);
   return (
     <div className="page">
-      <div className="page-h"><div><h1>Laporan uang</h1><p className="page-sub">Dihitung otomatis dari kasir, barang masuk, hitung stok dan biaya. Tidak perlu rekap manual.</p></div></div>
-      <div className="tabs">{tabs.map(([k, l]) => <button key={k} className={tab === k ? 'act' : ''} onClick={() => setTab(k)}>{l}</button>)}</div>
+      <div className="page-h"><div><h1>Laporan uang</h1><p className="page-sub info-src">Dihitung otomatis dari kasir, barang masuk, hitung stok dan biaya. Tidak perlu rekap manual.</p></div></div>
+      <Tabs items={tabs} value={tab} onChange={setTab} />
       {tab !== 'neraca' && tab !== 'biaya' && <div className="row wrap range-bar">
-        <div className="seg">{([['hari', 'Hari ini'], ['7', '7 hari'], ['bulan', 'Bulan ini'], ['semua', 'Semua'], ['atur', 'Pilih tanggal']] as const).map(([k, l]) => <button key={k} className={r === k ? 'act' : ''} onClick={() => setR(k)}>{l}</button>)}</div>
+        <Period items={[['hari', 'Hari ini'], ['7', '7 hari'], ['bulan', 'Bulan ini'], ['semua', 'Semua'], ['atur', 'Pilih tanggal']]} value={r} onChange={setR} />
+        {r !== 'atur' && <span className="per-t">{r === 'semua' ? 'Sejak awal' : from === to ? tgl(from) : `${tgl(from).replace(/ \d{4}$/, '')} sampai ${tgl(to)}`}</span>}
         {r === 'atur' && <div className="row dates"><label className="mini">Dari<input type="date" value={custom.from} onChange={(e) => setCustom({ ...custom, from: e.target.value })} /></label><label className="mini">Sampai<input type="date" value={custom.to} onChange={(e) => setCustom({ ...custom, to: e.target.value })} /></label></div>}
       </div>}
       {tab === 'jual' && <Sales from={from} to={to} />}
@@ -61,8 +62,8 @@ function Sales({ from, to }: { from: string; to: string }) {
         <div className="card"><span className="muted small">Dibatalkan</span><b className="big-num">{rows.length - ok.length}</b><span className="small">transaksi</span></div>
       </div>
       <h3>Menurut cara bayar</h3>
-      <p className="muted small">QRIS dan EDC bisa dicocokkan dengan mutasi rekening memakai nomor dari struk mesin.</p>
-      <table><thead><tr><th>Cara bayar</th><th>Transaksi</th><th>Total</th></tr></thead><tbody>{per.map((m) => <tr key={m.kode}><td>{m.nama}</td><td>{m.n}</td><td>{rp(m.t)}</td></tr>)}</tbody></table>
+      <p className="muted small info-src">QRIS dan EDC bisa dicocokkan dengan mutasi rekening memakai nomor dari struk mesin.</p>
+      <table><thead><tr><th>Cara bayar</th><th>Transaksi</th><th className="mv">Total</th></tr></thead><tbody>{per.map((m) => <tr key={m.kode}><td>{m.nama}</td><td>{m.n}</td><td>{rp(m.t)}</td></tr>)}</tbody></table>
       <div className="cols">
         <div><h3>Paling laku</h3><table><tbody>{Object.values(top).sort((a, b) => b.t - a.t).slice(0, 8).map((x) => <tr key={x.nama}><td>{x.nama}</td><td>{rp(x.t)}</td></tr>)}</tbody></table></div>
         <div><h3>Per kasir</h3><table><tbody>{Object.entries(kasir).map(([n, k]) => <tr key={n}><td>{n}</td><td>{k.n} transaksi</td><td>{rp(k.t)}</td></tr>)}</tbody></table></div>
@@ -104,11 +105,14 @@ function ProfitLoss({ from, to, all }: { from: string; to: string; all?: boolean
   return (
     <div className="print-area">
       <div className="row wrap pl-head"><p className="grow muted small print-only-show">Laporan laba rugi {settings.namaApotek || 'Apotek'}, {period}</p>
-        <div className="row wrap no-print"><button onClick={() => window.print()} title="Simpan sebagai PDF lewat jendela cetak">Cetak / PDF</button><button onClick={plCSV}>Unduh CSV</button><button onClick={() => download(`transaksi-${from}-${to}.csv`, salesCSV(rows))}>Unduh transaksi (CSV)</button></div></div>
+        <div className="row wrap no-print"><More title="Simpan laporan" items={[
+          { label: 'Cetak / PDF', title: 'Simpan sebagai PDF lewat jendela cetak', onClick: () => setTimeout(() => window.print(), 100) },
+          { label: 'Unduh CSV', onClick: plCSV },
+          { label: 'Unduh transaksi (CSV)', onClick: () => download(`transaksi-${from}-${to}.csv`, salesCSV(rows)) }]} /></div></div>
       <div className="kpis kpis-8">{cards.map(([l, v, sub, tone]) => <div key={l} className="kpi"><span>{l}</span><b className={tone}>{rp(v)}</b><small>{sub}</small></div>)}</div>
       <section className="panel">
         <div className="panel-h"><h2>Rincian laba rugi</h2></div>
-        <p className="muted small">Dibaca dari atas ke bawah: uang dari jualan, dikurangi modal barang, lalu dikurangi biaya lain. Angka paling bawah adalah laba (atau rugi kalau minus).</p>
+        <p className="muted small info-src">Dibaca dari atas ke bawah: uang dari jualan, dikurangi modal barang, lalu dikurangi biaya lain. Angka paling bawah adalah laba (atau rugi kalau minus).</p>
         <table className="fin"><tbody>
           <L l="Jualan" v={p.pendapatan} /><L l="Barang dikembalikan pelanggan" v={-p.retur} ind /><L l="Diskon (promo, member, potongan kasir)" v={-p.diskon} ind />
           <L l="Penjualan bersih" v={p.bersih} b />
@@ -126,9 +130,9 @@ function ProfitLoss({ from, to, all }: { from: string; to: string; all?: boolean
           <select value={mb} onChange={(e) => setMb(e.target.value)} aria-label="Cara bayar"><option value="semua">Semua cara bayar</option>{METODE.map((m) => <option key={m.kode} value={m.kode}>{m.nama}</option>)}</select>
         </div>
         {!shown.length ? <p className="muted">Tidak ada transaksi yang cocok. Coba ubah tanggal atau saringan di atas.</p> : <div className="scroll"><table className="tx-tbl">
-          <thead><tr><th>No. struk</th><th>Waktu</th><th>Pelanggan</th><th>Cara bayar</th><th>Kasir</th><th>Barang</th><th className="amt">Diskon</th><th className="amt">Total</th><th className="amt">Laba</th><th>Status</th></tr></thead>
+          <thead><tr><th>No. struk</th><th className="nl">Waktu</th><th className="nl">Pelanggan</th><th className="nl">Cara bayar</th><th>Kasir</th><th>Barang</th><th className="amt">Diskon</th><th className="amt mv">Total</th><th className="amt">Laba</th><th className="nl">Status</th></tr></thead>
           <tbody>{shown.slice(0, n).map((s) => { const lb = saleProfit(s); const ret = s.items.some((i: any) => i.returnedQty); return (
-            <tr key={s.id} className={s.status === 'void' ? 'void' : ''}><td>{s.noStruk}</td><td>{tgl(s.createdAt)}, {jam(s.createdAt)}</td><td>{s.memberNama || 'Umum'}</td><td>{metodeNama(s.metodeBayar)}</td><td>{s.kasirNama}</td>
+            <tr key={s.id} className={s.status === 'void' ? 'void' : ''}><td>{s.noStruk}</td><td>{tgl(s.createdAt)}, {jam(s.createdAt).split(', ').pop()}</td><td>{s.memberNama || 'Umum'}</td><td>{metodeNama(s.metodeBayar)}</td><td>{s.kasirNama}</td>
               <td>{s.items.reduce((a: number, i: any) => a + i.qty, 0)}</td><td className="amt">{saleDiscount(s) ? rp(saleDiscount(s)) : '–'}</td><td className="amt">{rp(s.total)}</td><td className={'amt ' + (lb < 0 ? 'neg' : 'up')}>{s.status === 'void' ? '–' : rp(lb)}</td>
               <td>{s.status === 'void' ? <Badge tone="red">Dibatalkan</Badge> : ret ? <Badge tone="amber">Ada retur</Badge> : <Badge tone="green">Selesai</Badge>}</td></tr>); })}</tbody>
         </table></div>}
@@ -178,7 +182,7 @@ function Journal({ from, to }: { from: string; to: string }) {
   if (!es.length) return <Empty title="Belum ada catatan di periode ini" />;
   return (
     <div className="list">
-      <p className="muted small">Catatan pembukuan (jurnal) dibuat otomatis untuk akuntan. Kolom kiri uang masuk ke pos itu, kolom kanan uang keluar dari pos itu.</p>
+      <p className="muted small info-src">Catatan pembukuan (jurnal) dibuat otomatis untuk akuntan. Kolom kiri uang masuk ke pos itu, kolom kanan uang keluar dari pos itu.</p>
       {es.slice(0, n).map((e) => (
         <div key={e.id} className="list-i">
           <div className="row"><b className="grow">{e.keterangan}</b><span className="muted small">{jam(e.createdAt)}</span></div>
@@ -209,7 +213,7 @@ function Expenses() {
         <label>Keterangan<input value={f.keterangan} onChange={(e) => setF({ ...f, keterangan: e.target.value })} /></label>
         <div className="row end"><button className="primary">Simpan</button></div>
       </form>
-      <table><thead><tr><th>Tanggal</th><th>Untuk</th><th>Keterangan</th><th>Jumlah</th><th>Dicatat oleh</th></tr></thead>
+      <table><thead><tr><th className="nl">Tanggal</th><th className="ti">Untuk</th><th className="nl">Keterangan</th><th className="mv">Jumlah</th><th>Dicatat oleh</th></tr></thead>
         <tbody>{xs.map((x) => <tr key={x.id}><td>{tgl(x.tanggal)}</td><td>{x.jenis === 'modal' ? 'Modal' : x.kategori}</td><td>{x.keterangan}</td><td>{rp(x.jumlah)}</td><td>{x.userNama}</td></tr>)}</tbody></table>
     </>
   );

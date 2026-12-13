@@ -44,12 +44,17 @@ const PAGES: Page[] = [
 const GROUPS = ['Jualan', 'Barang', 'Uang', 'Toko'];
 
 
-/** Di layar HP, tabel ditampilkan sebagai kartu. Setiap sel diberi label dari judul kolomnya. */
+/**
+ * Di layar HP, tiap baris tabel jadi satu baris daftar yang ringkas. Susunannya diatur lewat class di <th>:
+ * "ti" = judul baris (bawaan: kolom pertama), "mv" = angka utama di kanan, "nl" = tanpa label, "hm" = tidak tampil di HP.
+ * Baris dengan satu tombol Buka/Lihat/Ubah bisa ditekan di mana saja.
+ */
 function labelTables(root: ParentNode) {
   root.querySelectorAll('table').forEach((t) => {
     const tb = t as HTMLTableElement;
     if (tb.classList.contains('small') || tb.classList.contains('fin') || tb.classList.contains('keep')) return;
-    const heads = Array.from(tb.tHead?.rows[0]?.cells || []).map((c) => (c.textContent || '').trim());
+    const ths = Array.from(tb.tHead?.rows[0]?.cells || []);
+    const heads = ths.map((c) => (c.textContent || '').trim());
     const cols = heads.length || (tb.tBodies[0]?.rows[0]?.cells.length || 0);
     tb.classList.toggle('cards', cols > 2);
     tb.classList.toggle('nohead', !heads.length);
@@ -58,8 +63,12 @@ function labelTables(root: ParentNode) {
       Array.from(r.cells).forEach((c) => {
         const l = c.colSpan > 1 ? '' : (heads[i] || '');
         if (c.getAttribute('data-label') !== l) c.setAttribute('data-label', l);
+        for (const k of ['ti', 'mv', 'nl', 'hm']) { const on = !!ths[i]?.classList.contains(k) || (k === 'ti' && i === 0 && !ths.some((h) => h.classList.contains('ti'))); if (c.classList.contains(k) !== on) c.classList.toggle(k, on); }
         i += c.colSpan || 1;
       });
+      const bs = r.querySelectorAll('button');
+      const tap = bs.length === 1 && (bs[0].classList.contains('row-b') || /^(Buka|Lihat|Ubah)$/.test((bs[0].textContent || '').trim()));
+      if (r.classList.contains('tap') !== tap) r.classList.toggle('tap', tap);
     }));
   });
 }
@@ -82,6 +91,7 @@ export default function App() {
   const [toastMsg, setToast] = useState<{ m: string; k: string } | null>(null);
   const [appr, setAppr] = useState<{ perm: string; alasan: string; res: (u: any) => void } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [info, setInfo] = useState(false);
   const tRef = useRef<any>();
 
   useEffect(() => {
@@ -90,6 +100,8 @@ export default function App() {
     window.addEventListener('online', on); window.addEventListener('offline', off); window.addEventListener('hashchange', h);
     return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off); window.removeEventListener('hashchange', h); };
   }, []);
+
+  useEffect(() => setInfo(false), [page]);
 
   const perms = useMemo(() => effectivePerms(user, roles), [user, roles]);
   const can = useCallback((p: string) => perms.has(p), [perms]);
@@ -114,34 +126,39 @@ export default function App() {
   const ctx: AppCtx = { user, perms, roles, settings, online, can, approve, toast, go, logout, page };
   const bottomKeys = user.isOwner ? ['beranda', 'kasir', 'laporan', 'produk'] : ['beranda', 'kasir', 'transaksi', 'produk'];
   const bottom = visible.filter((p) => bottomKeys.includes(p.key)).slice(0, 4);
+  const nama = user.nama.replace(/\s*\(.*\)\s*$/, '');
+  const peran = user.isOwner ? 'Pemilik' : (user.roles || []).map((r: string) => roles.find((x) => x.kode === r)?.nama || r).join(' + ');
 
   return (
     <Ctx.Provider value={ctx}>
-      <div className="shell">
+      <div className={'shell' + (info ? ' info-on' : '')}>
         <header className="top">
-          <button className="ghost icon menu-btn" onClick={() => setMenuOpen((v) => !v)} aria-label="Buka menu"><Icon name="menu" /></button>
-          <div className="brand"><span className="logo"><Cross /></span><b>{settings.namaApotek || 'Apotek'}</b></div>
+          <div className={'brand' + (menuOpen || (cur && cur.key !== 'beranda') ? ' lg' : '')}><span className="logo"><Cross /></span><b>{settings.namaApotek || 'Apotek'}</b></div>
+          <div className="top-t" role="heading" aria-level={1}>{menuOpen ? 'Menu lainnya' : cur?.key === 'beranda' ? '' : cur?.label}</div>
+          <button className="ghost icon info-b" aria-pressed={info} aria-label="Penjelasan halaman ini" onClick={() => { setInfo((v) => !v); document.querySelector('.main')?.scrollTo({ top: 0 }); }}><Icon name="info" /></button>
+          <div id="top-slot" />
           <span className={'net ' + (online ? 'on' : 'off')} title={online ? 'Terhubung ke internet' : 'Tidak ada internet'}><span>{online ? 'Online' : 'Offline'}</span></span>
           {APP_MODE === 'app' && <SyncChip />}
-          <span className="who">{user.nama.replace(/\s*\(.*\)\s*$/, '')}<small>{user.isOwner ? 'Pemilik' : (user.roles || []).map((r: string) => roles.find((x) => x.kode === r)?.nama || r).join(' + ')}</small></span>
-          <button className="ghost" onClick={logout} title="Keluar dari akun ini"><Icon name="keluar" size={20} /><span className="hide-s">Keluar</span></button>
+          <span className="who">{nama}<small>{peran}</small></span>
+          <button className="ghost out-b" onClick={logout} title="Keluar dari akun ini"><Icon name="keluar" size={20} /><span className="hide-s">Keluar</span></button>
         </header>
         {!online && <div className="offline-bar" role="status"><Icon name="awan" size={26} /><div><b>Sedang tidak ada internet</b>Tetap bisa jualan dan cetak struk. Data disimpan di perangkat ini dan dikirim saat internet kembali.</div></div>}
         {memoryOnly && <div className="notice">Halaman pratinjau ini tidak mengizinkan penyimpanan, jadi data demo hilang saat halaman ditutup. Di Chrome atau Edge biasa, data tersimpan di perangkat.</div>}
         <div className="body">
           <nav className={'side' + (menuOpen ? ' open' : '')} aria-label="Menu utama">
+            <div className="me"><span><b>{nama}</b><small>{peran}, {online ? 'online' : 'offline'}</small></span><button onClick={logout}><Icon name="keluar" size={18} />Keluar</button></div>
             {GROUPS.map((g) => {
               const items = visible.filter((p) => p.group === g);
               if (!items.length) return null;
-              return <React.Fragment key={g}><p className="nav-h">{g}</p>{items.map((p) => <button key={p.key} className={p === cur ? 'act' : ''} aria-current={p === cur ? 'page' : undefined} onClick={() => go(p.key)}><Icon name={p.icon} size={20} />{p.label}</button>)}</React.Fragment>;
+              return <React.Fragment key={g}><p className={'nav-h' + (items.every((p) => bottom.includes(p)) ? ' in-bot' : '')}>{g}</p>{items.map((p) => <button key={p.key} className={(p === cur ? 'act' : '') + (bottom.includes(p) ? ' in-bot' : '')} aria-current={p === cur ? 'page' : undefined} onClick={() => go(p.key)}><Icon name={p.icon} size={20} />{p.label}</button>)}</React.Fragment>;
             })}
             <p className="dev">Perangkat ini: {deviceCode()}</p>
           </nav>
           <main className="main" onClick={() => menuOpen && setMenuOpen(false)}>{cur ? <cur.C /> : <p className="pad">Akun ini belum diberi izin apa pun. Minta pemilik apotek mengaturnya di menu Karyawan &amp; izin.</p>}</main>
         </div>
         <nav className="bottom" aria-label="Menu cepat">
-          {bottom.map((p) => <button key={p.key} className={p === cur ? 'act' : ''} onClick={() => go(p.key)}><Icon name={p.icon} />{p.short}</button>)}
-          <button className={menuOpen ? 'act' : ''} onClick={() => setMenuOpen((v) => !v)}><Icon name="lain" />Lainnya</button>
+          {bottom.map((p) => <button key={p.key} className={p === cur && !menuOpen ? 'act' : ''} onClick={() => go(p.key)}><Icon name={p.icon} />{p.short}</button>)}
+          <button className={menuOpen || (cur && !bottom.includes(cur)) ? 'act' : ''} aria-expanded={menuOpen} onClick={() => setMenuOpen((v) => !v)}><Icon name="lain" />Lainnya</button>
         </nav>
         {toastMsg && <div className={'toast ' + toastMsg.k} role="status">{toastMsg.m}</div>}
         {appr && <ApproveDialog perm={appr.perm} alasan={appr.alasan} onDone={(u) => { appr.res(u); setAppr(null); }} />}

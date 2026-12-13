@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, put } from '../db';
-import { useApp, actorOf, Modal, MoneyInput, Badge, Icon, Hint, Gol } from '../ui';
+import { useApp, actorOf, Modal, MoneyInput, Badge, Icon, Hint, Gol, TopButton } from '../ui';
 import { rp, num, ymd, tgl } from '../lib/fmt';
 import { priceCart, promoActive, type CartLine } from '../lib/pricing';
 import { createSale, METODE, logActivity } from '../lib/core';
@@ -200,14 +200,14 @@ function PosMain({ shift }: { shift: any }) {
   return (
     <div className="pos">
       <section className="pos-l">
-        <div className="shift-bar"><span className="small muted">Shift {user.nama} sejak {jam(shift.mulaiAt)}</span><button className="ghost" onClick={() => (cart.length ? toast('Selesaikan atau kosongkan belanjaan dulu sebelum tutup shift', 'err') : setClosing(true))}>Tutup shift</button></div>
+        <div className="shift-bar"><span className="small muted">Shift {user.nama} sejak {jam(shift.mulaiAt)}</span><TopButton label="Tutup shift" short="Tutup shift" onClick={() => (cart.length ? toast('Selesaikan atau kosongkan belanjaan dulu sebelum tutup shift', 'err') : setClosing(true))} /></div>
         <div className="searchbar">
-          <input ref={inp} className="search" placeholder="Scan barcode, atau ketik nama obat" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && onEnter()} aria-label="Cari obat" />
+          <input ref={inp} className="search" placeholder="Scan atau ketik nama obat" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && onEnter()} aria-label="Cari obat" />
           <button onClick={() => setCam(true)} title="Scan barcode pakai kamera HP" aria-label="Scan pakai kamera"><Icon name="scan" /><span>Kamera</span></button>
           <button className={check ? 'primary' : ''} onClick={() => setCheck(check ? null : {})} title="Lihat harga tanpa memasukkan ke belanjaan" aria-label="Cek harga"><Icon name="tag" /><span>Cek harga</span></button>
         </div>
-        {check ? <Hint>Mode cek harga sedang aktif. Scan atau ketuk obat untuk melihat harganya. Barang tidak masuk ke belanjaan. Ketuk "Cek harga" lagi untuk kembali jualan.</Hint>
-          : !cart.length && !q && <Hint>Ketuk harga di kotak obat (strip, box, atau pcs) untuk memasukkannya ke belanjaan. Bisa juga scan barcode atau ketik nama obat.</Hint>}
+        {check ? <Hint show>Mode cek harga sedang aktif. Scan atau ketuk obat untuk melihat harganya. Barang tidak masuk ke belanjaan. Ketuk "Cek harga" lagi untuk kembali jualan.</Hint>
+          : !cart.length && !q && <Hint show>Ketuk harga di kotak obat (strip, box, atau pcs) untuk memasukkannya ke belanjaan. Bisa juga scan barcode atau ketik nama obat.</Hint>}
         {q && !results.length && <p className="empty"><b>Obat "{q}" tidak ditemukan</b>Coba ketik sebagian nama saja, misalnya "para" untuk Paracetamol.</p>}
         <div className="grid">
           {results.map((p) => {

@@ -77,7 +77,7 @@ export function ReceiptModal({ sale, reprint, onClose, auto }: { sale: any; repr
   };
   return (
     <Modal title={reprint ? 'Cetak ulang struk' : 'Pembayaran berhasil'} onClose={close}>
-      {!reprint && !printer && !printed.current && <Hint>Printer belum tersambung. Tunjukkan struk di layar ini supaya pelanggan bisa memfotonya atau scan QR-nya. Kalau ditutup tanpa dicetak, transaksi ini ditandai "tanpa struk".</Hint>}
+      {!reprint && !printer && !printed.current && <Hint show>Printer belum tersambung. Tunjukkan struk di layar ini supaya pelanggan bisa memfotonya atau scan QR-nya. Kalau ditutup tanpa dicetak, transaksi ini ditandai "tanpa struk".</Hint>}
       <ReceiptView sale={sale} settings={settings} reprint={reprint} />
       {msg && <p className="muted">{msg}</p>}
       <div className="row wrap">

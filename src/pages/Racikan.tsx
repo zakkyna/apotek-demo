@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, put, uid } from '../db';
 import { useApp, actorOf, Badge, MoneyInput, Confirm, Hint } from '../ui';
-import { rp, num, jam } from '../lib/fmt';
+import { rp, num, jam, tgl } from '../lib/fmt';
 import { recipeEstimate, produceRecipe, voidProduction, logChange, logActivity } from '../lib/core';
 import { useCatalog, stockText } from './Pos';
 
@@ -81,7 +81,7 @@ export function Racikan() {
         </div>
       </div>
       <Hint>Buat resep racikan sekali (misalnya Racikan A dari beberapa obat), lalu tekan "Buat stok" setiap kali meracik. Stok obat bahan otomatis berkurang dan stok racikan bertambah.</Hint>
-      {r && <div className="cols">
+      {r && <div className={'cols' + (draft ? '' : ' make-first')}>
         <section className="card">
           <div className="row wrap"><label className="grow">Nama racikan<input value={r.nama} disabled={!editable} onChange={(e) => edit({ nama: e.target.value })} /></label>
             <label>Satu resep jadi berapa?<input type="number" min={1} value={r.hasilPerResep} disabled={!editable} onChange={(e) => edit({ hasilPerResep: Math.max(1, Number(e.target.value) || 1) })} /></label>
@@ -112,7 +112,7 @@ export function Racikan() {
             <dt className="tot">Harga jual sekarang</dt><dd className="tot">{unit ? rp(unit.hargaJual) : '-'}</dd>
           </dl>}
           {unit && est && unit.hargaJual !== est.hargaDefault && !draft && <button onClick={applyPrice}>Pakai harga saran {rp(est.hargaDefault)}</button>}
-          <p className="muted small">Harga juga bisa diubah sendiri di menu Daftar barang. Setiap perubahan harga tercatat.</p>
+          <p className="muted small info-src">Harga juga bisa diubah sendiri di menu Daftar barang. Setiap perubahan harga tercatat.</p>
           {!draft && sel?.productId && <>
             <h4>Buat stok racikan</h4>
             <p className="muted small">Stok racikan sekarang {num(cat.stock(sel.productId))} {sel.satuanHasil}. Tanggal kedaluwarsa racikan ikut obat bahan yang paling cepat kedaluwarsa.</p>
@@ -125,8 +125,8 @@ export function Racikan() {
       </div>}
       <h3>Racikan yang sudah dibuat</h3>
       <div className="scroll"><table className="stack">
-        <thead><tr><th>Jam</th><th>Racikan</th><th>Jumlah</th><th>Modal</th><th>Kedaluwarsa</th><th>Oleh</th><th></th></tr></thead>
-        <tbody>{productions.map((p) => <tr key={p.id} className={p.status === 'void' ? 'void' : ''}><td>{jam(p.createdAt)}</td><td>{p.nama}</td><td>{p.qtyHasil}</td><td>{rp(p.modalTotal)}</td><td>{p.edHasil}</td><td>{p.userNama}</td>
+        <thead><tr><th className="nl">Jam</th><th className="ti">Racikan</th><th>Jumlah</th><th className="mv">Modal</th><th>Kedaluwarsa</th><th>Oleh</th><th></th></tr></thead>
+        <tbody>{productions.map((p) => <tr key={p.id} className={p.status === 'void' ? 'void' : ''}><td>{jam(p.createdAt)}</td><td>{p.nama}</td><td>{p.qtyHasil}</td><td>{rp(p.modalTotal)}</td><td>{p.edHasil ? tgl(p.edHasil) : '-'}</td><td>{p.userNama}</td>
           <td>{p.status === 'void' ? <Badge tone="red">Dibatalkan</Badge> : can('recipe.produce') && <button onClick={() => setVoidP(p)}>Batalkan</button>}</td></tr>)}</tbody>
       </table></div>
       {voidP && <Confirm title="Batalkan racikan ini?" text={`Stok ${voidP.qtyHasil} ${voidP.nama} dihapus dan obat bahannya dikembalikan ke stok.`} danger yesLabel="Ya, batalkan" onNo={() => setVoidP(null)}

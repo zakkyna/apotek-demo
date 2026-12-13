@@ -44,7 +44,7 @@ export function TodayOwner() {
   const tanpa = ok.filter((x) => x.tanpaStruk).length;
   return <section className="etiket today-e" aria-label="Ringkasan hari ini">
     <div className="in">
-      <div className="uang"><span className="lab">Uang masuk hari ini</span><b className="fig">{rp(total)}</b><span className="lab">{ok.length} transaksi{sales.length - ok.length ? `, ${sales.length - ok.length} dibatalkan` : ''}</span></div>
+      <div className="uang"><span className="lab">Uang masuk hari ini<span className="m-only">, {hariIni()}</span></span><b className="fig">{rp(total)}</b><span className="lab">{ok.length} transaksi{sales.length - ok.length ? `, ${sales.length - ok.length} dibatalkan` : ''}</span></div>
       <dl>
         <div><dt>Selisih kas laci</dt><dd className={own.sh.some((x) => x.selisih < 0) ? 'err' : ''}>{own.sh.length ? rp(own.sh.reduce((a, x) => a + x.selisih, 0)) : 'Belum ada'}</dd><dd className="note">{own.sh.length ? `${own.sh.length} shift ditutup, ${beda} ada selisih` : 'Muncul setelah kasir menutup shift'}</dd></div>
         <div><dt>Laporan pelanggan</dt><dd>{own.rep.length}</dd><dd className="note">{baru ? `${baru} belum diputuskan` : 'Semua sudah diputuskan'}</dd></div>

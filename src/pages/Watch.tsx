@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, put } from '../db';
-import { useApp, actorOf, Badge, Empty, Hint, Modal, MoneyInput, Confirm } from '../ui';
+import { useApp, actorOf, Badge, Empty, Hint, Modal, MoneyInput, Confirm, Tabs, Period } from '../ui';
 import { rp, ymd, jam, tgl, startOfDay, DAY, parseYmd } from '../lib/fmt';
 import { METODE, saveOpname, stockOf, logActivity } from '../lib/core';
 import { stockSignals } from '../lib/signals';
@@ -13,7 +13,7 @@ export function Watch() {
   const tabs: [string, string][] = [['lapor', `Laporan pelanggan${baru ? ` (${baru} baru)` : ''}`], ['cek', 'Perlu dicek'], ['stok', 'Stok & pembelian'], ['kas', 'Kas laci'], ['cocok', 'Cocokkan QRIS/EDC']];
   return (
     <div className="page">
-      <div className="page-h"><h1>Pengawasan kasir &amp; stok</h1><div className="tabs">{tabs.map(([k, l]) => <button key={k} className={tab === k ? 'act' : ''} onClick={() => setTab(k as any)}>{l}</button>)}</div></div>
+      <div className="page-h"><h1>Pengawasan kasir &amp; stok</h1><Tabs items={tabs} value={tab} onChange={setTab} /></div>
       {tab === 'lapor' && <Reports />}
       {tab === 'cek' && <WatchList />}
       {tab === 'stok' && <StockSignals />}
@@ -132,9 +132,9 @@ function WatchList() {
   const rows = data ? watchRows(from, to, data, c) : [];
   return (
     <>
-      <div className="tabs">{([['hari', 'Hari ini'], ['7', '7 hari'], ['bulan', 'Bulan ini']] as const).map(([k, l]) => <button key={k} className={r === k ? 'act' : ''} onClick={() => setR(k)}>{l}</button>)}</div>
+      <div className="range-bar"><Period items={[['hari', 'Hari ini'], ['7', '7 hari'], ['bulan', 'Bulan ini']]} value={r} onChange={setR} /></div>
       <Hint>Angka ini bukan bukti, hanya petunjuk kasir mana yang perlu diperhatikan. Batasnya belum ditentukan, jadi semua angka ditampilkan apa adanya untuk dibandingkan antar kasir.</Hint>
-      {!rows.length ? <Empty title="Belum ada transaksi di rentang ini" /> : <div className="tbl-wrap"><table>
+      {!rows.length ? <Empty title="Belum ada transaksi di rentang ini" /> : <div className="tbl-wrap"><table className="kvt">
         <thead><tr><th>Kasir</th><th>Transaksi</th><th>Porsi jualan promo</th><th>Susulan kecil</th><th>Isi semua promo</th><th>Hapus atau kurangi barang</th><th>Void</th><th>Tanpa struk</th><th>Selisih tutup kas</th><th>Laporan pelanggan</th></tr></thead>
         <tbody>{rows.map((x) => <tr key={x.kasirId}>
           <td><b>{x.nama}</b></td><td>{x.transaksi}</td>
@@ -144,7 +144,7 @@ function WatchList() {
           <td>{x.shiftTutup ? <>{x.selisihKas === 0 ? 'cocok' : rp(x.selisihKas)}<small className="muted"> ({x.shiftSelisih} dari {x.shiftTutup} shift selisih)</small></> : <small className="muted">belum ada shift ditutup</small>}</td>
           <td>{x.laporan}{x.laporan > 0 && <small className="muted"> dari {x.waBeda} nomor</small>}</td>
         </tr>)}</tbody></table></div>}
-      <dl className="explain small">
+      <dl className="explain small info-src">
         <dt>Porsi jualan promo</dt><dd>Berapa persen transaksi kasir ini yang berisi barang promo khusus produk, dibanding rata-rata kasir lain. Jauh lebih tinggi patut dicek.</dd>
         <dt>Susulan kecil</dt><dd>Transaksi tunai tanpa member berisi satu macam barang, dibuat kasir yang sama tidak lama setelah transaksi sebelumnya{c.menitSusulan !== null ? ` (dalam ${c.menitSusulan} menit)` : ''}.</dd>
         <dt>Isi semua promo</dt><dd>Keranjang yang semua barangnya barang promo khusus produk.</dd>
@@ -161,7 +161,7 @@ function Shifts() {
   return (
     <>
       <Hint>Kasir menutup shift dengan menghitung uang tanpa melihat angka sistem. Uang seharusnya = modal awal + jualan tunai kasir itu di jam shift − retur tunai yang ia layani.</Hint>
-      <table><thead><tr><th>Kasir</th><th>Mulai</th><th>Tutup</th><th>Modal awal</th><th>Dihitung kasir</th><th>Seharusnya</th><th>Selisih</th></tr></thead>
+      <table><thead><tr><th>Kasir</th><th>Mulai</th><th>Tutup</th><th>Modal awal</th><th>Dihitung kasir</th><th>Seharusnya</th><th className="mv">Selisih</th></tr></thead>
         <tbody>{shifts.map((s) => <tr key={s.id}>
           <td><b>{s.kasirNama}</b></td><td>{jam(s.mulaiAt)}</td><td>{s.status === 'tutup' ? jam(s.tutupAt) : <Badge tone="blue">Masih buka</Badge>}</td>
           <td>{rp(s.modalAwal)}</td><td>{s.status === 'tutup' ? rp(s.hitung) : '-'}</td>
@@ -196,7 +196,7 @@ function Reconcile() {
     <>
       <Hint>Isi total dari mutasi rekening atau laporan mesin EDC untuk tanggal yang sama. Selisih berarti ada transaksi yang tidak tercatat atau salah cara bayar.</Hint>
       <label style={{ maxWidth: 240 }}>Tanggal<input type="date" value={d} onChange={(e) => { setD(e.target.value); setVal({}); }} /></label>
-      <table><thead><tr><th>Cara bayar</th><th>Menurut sistem</th><th>Dari bank atau EDC</th><th>Selisih</th></tr></thead>
+      <table><thead><tr><th>Cara bayar</th><th className="mv">Menurut sistem</th><th>Dari bank atau EDC</th><th>Selisih</th></tr></thead>
         <tbody>{ms.map((m) => {
           const tot = sys(m.kode).reduce((a, s) => a + s.total, 0);
           const v = val[m.kode] ?? saved(m.kode)?.bank;
@@ -206,7 +206,7 @@ function Reconcile() {
         })}</tbody></table>
       <div className="row end"><button className="primary" disabled={!Object.keys(val).length} onClick={save}>Simpan pencocokan</button></div>
       {hist.length > 0 && <><h3>Riwayat pencocokan</h3>
-        <table><thead><tr><th>Tanggal</th><th>Cara bayar</th><th>Sistem</th><th>Bank atau EDC</th><th>Selisih</th></tr></thead>
+        <table><thead><tr><th>Tanggal</th><th className="nl">Cara bayar</th><th>Sistem</th><th>Bank atau EDC</th><th className="mv">Selisih</th></tr></thead>
           <tbody>{hist.map((h) => <tr key={h.id}><td>{tgl(h.tanggal)}</td><td>{METODE.find((m) => m.kode === h.metode)?.nama}</td><td>{rp(h.sistem)}</td><td>{rp(h.bank)}</td><td>{h.selisih === 0 ? 'cocok' : rp(h.selisih)}</td></tr>)}</tbody></table></>}
     </>
   );

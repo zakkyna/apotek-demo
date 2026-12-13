@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, put } from '../db';
-import { useApp, actorOf, Modal, Badge, Empty, MoneyInput } from '../ui';
+import { useApp, actorOf, Modal, Badge, Empty, MoneyInput, Tabs, TopButton } from '../ui';
 import { tgl, ymd, addDays, rp } from '../lib/fmt';
 import { logActivity, changeCollector } from '../lib/core';
 import { promoActive } from '../lib/pricing';
@@ -13,7 +13,7 @@ export function Members() {
   const [tab, setTab] = useState(tabs.some((t) => t[0] === sub) ? sub : tabs[0]?.[0] || 'member');
   return (
     <div className="page">
-      <div className="page-h"><h1>Pelanggan &amp; diskon</h1><div className="tabs">{tabs.map(([k, l]) => <button key={k} className={tab === k ? 'act' : ''} onClick={() => setTab(k)}>{l}</button>)}</div></div>
+      <div className="page-h"><h1>Pelanggan &amp; diskon</h1><Tabs items={tabs as [string, string][]} value={tab} onChange={setTab} /></div>
       {tab === 'member' && <MemberList />}
       {tab === 'tipe' && <TypeList />}
       {tab === 'promo' && <PromoList />}
@@ -39,8 +39,8 @@ function MemberList() {
   const list = ms.filter((m) => !q || (m.nama + m.telepon).toLowerCase().includes(q.toLowerCase()));
   return (
     <>
-      <div className="row"><input className="search grow" placeholder="Cari nama atau telepon" value={q} onChange={(e) => setQ(e.target.value)} /><button className="primary" onClick={() => setEd({ nama: '', telepon: '', memberTypeId: ts[0]?.id })}>Tambah member</button></div>
-      <table><thead><tr><th>Nama</th><th>Telepon</th><th>Jenis member</th><th></th></tr></thead>
+      <div className="row"><input className="search grow" placeholder="Cari nama atau telepon" value={q} onChange={(e) => setQ(e.target.value)} /><TopButton primary label="Tambah member" short="Member" icon="plus" onClick={() => setEd({ nama: '', telepon: '', memberTypeId: ts[0]?.id })} /></div>
+      <table><thead><tr><th>Nama</th><th className="nl">Telepon</th><th className="mv">Jenis member</th><th></th></tr></thead>
         <tbody>{list.map((m) => { const t = ts.find((x) => x.id === m.memberTypeId); return <tr key={m.id}><td>{m.nama}</td><td>{m.telepon}</td><td>{t?.nama} <Badge tone="blue">{t?.diskonPersen}%</Badge></td><td><button className="ghost" onClick={() => setEd({ ...m })}>Ubah</button></td></tr>; })}</tbody></table>
       {ed && <Modal title={ed.id ? 'Ubah member' : 'Tambah member'} onClose={() => setEd(null)}>
         <label>Nama<input value={ed.nama} onChange={(e) => setEd({ ...ed, nama: e.target.value })} autoFocus /></label>
@@ -71,9 +71,9 @@ function TypeList() {
   };
   return (
     <>
-      <p className="page-sub">Atur jenis pelanggan dan besar diskonnya, misalnya Mitra Faskes 10%. Diskon berlaku untuk semua barang, dan setiap perubahan tercatat.</p>
-      <div className="row end"><button className="primary" onClick={() => setEd({ nama: '', diskonPersen: 5, aktif: true })}>Tambah jenis member</button></div>
-      <table><thead><tr><th>Jenis member</th><th>Diskon</th><th>Jumlah pelanggan</th><th>Status</th><th></th></tr></thead>
+      <p className="page-sub info-src">Atur jenis pelanggan dan besar diskonnya, misalnya Mitra Faskes 10%. Diskon berlaku untuk semua barang, dan setiap perubahan tercatat.</p>
+      <div className="row end"><TopButton primary label="Tambah jenis member" short="Jenis" icon="plus" onClick={() => setEd({ nama: '', diskonPersen: 5, aktif: true })} /></div>
+      <table><thead><tr><th>Jenis member</th><th className="mv">Diskon</th><th>Jumlah pelanggan</th><th className="nl">Status</th><th></th></tr></thead>
         <tbody>{ts.map((t) => <tr key={t.id}><td>{t.nama}</td><td>{t.diskonPersen}%</td><td>{ms.filter((m) => m.memberTypeId === t.id).length}</td><td>{t.aktif ? <Badge tone="green">Aktif</Badge> : <Badge>Tidak dipakai</Badge>}</td><td><button className="ghost" onClick={() => setEd({ ...t })}>Ubah</button></td></tr>)}</tbody></table>
       {ed && <Modal title={ed.id ? 'Ubah tipe member' : 'Tambah tipe member'} onClose={() => setEd(null)}>
         <label>Nama jenis member<input value={ed.nama} onChange={(e) => setEd({ ...ed, nama: e.target.value })} autoFocus placeholder="misalnya Mitra Faskes" /></label>
@@ -105,9 +105,9 @@ function PromoList() {
   const fresh = () => ({ nama: '', tipe: 'persen', nilai: 10, cakupan: 'semua', produkIds: [], mulai: ymd(Date.now()), selesai: addDays(Date.now(), 30), bolehGabungMember: false, butuhIzin: false, aktif: true });
   return (
     <>
-      <p className="page-sub">Kalau promo boleh digabung, promo dipotong dulu lalu diskon member dihitung dari sisanya. Kalau tidak boleh digabung, yang dipakai potongan yang paling besar. Promo khusus hanya dipakai kalau kasir memilihnya dan disetujui orang yang berhak.</p>
-      <div className="row end"><button className="primary" onClick={() => setEd(fresh())}>Tambah promo</button></div>
-      <div className="scroll"><table><thead><tr><th>Promo</th><th>Besarnya</th><th>Tanggal berlaku</th><th>Untuk</th><th>Aturan</th><th></th></tr></thead>
+      <p className="page-sub info-src">Kalau promo boleh digabung, promo dipotong dulu lalu diskon member dihitung dari sisanya. Kalau tidak boleh digabung, yang dipakai potongan yang paling besar. Promo khusus hanya dipakai kalau kasir memilihnya dan disetujui orang yang berhak.</p>
+      <div className="row end"><TopButton primary label="Tambah promo" short="Promo" icon="plus" onClick={() => setEd(fresh())} /></div>
+      <div className="scroll"><table><thead><tr><th>Promo</th><th className="mv">Besarnya</th><th className="nl">Tanggal berlaku</th><th>Untuk</th><th className="nl">Aturan</th><th></th></tr></thead>
         <tbody>{ps.map((p) => <tr key={p.id}><td>{p.nama} {promoActive(p) ? <Badge tone="green">Aktif</Badge> : <Badge>Tidak aktif</Badge>}</td><td>{p.tipe === 'persen' ? `${p.nilai}%` : rp(p.nilai) + '/satuan'}</td><td>{tgl(p.mulai)} – {tgl(p.selesai)}</td>
           <td>{p.cakupan === 'semua' ? 'Semua produk' : p.produkIds.map((id: string) => prods.find((x) => x.id === id)?.nama).join(', ')}</td>
           <td>{p.bolehGabungMember ? <Badge tone="blue">Boleh digabung</Badge> : <Badge>Tidak digabung</Badge>} {p.butuhIzin && <Badge tone="amber">Butuh izin</Badge>}</td>

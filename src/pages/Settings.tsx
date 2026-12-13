@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { db, put, deviceCode, memoryOnly } from '../db';
-import { useApp, actorOf, Confirm } from '../ui';
+import { useApp, actorOf, Confirm, Fold } from '../ui';
 import { logActivity, diff } from '../lib/core';
 import { connectBluetooth, connectUsb, disconnect, testPrint, support } from '../lib/printer';
 import { resetDemo } from '../seed';
@@ -34,8 +34,7 @@ export function Settings() {
   return (
     <div className="page">
       <div className="page-h"><h1>Pengaturan</h1></div>
-      <section className="card stack-f">
-        <h3>Data apotek di struk</h3>
+      <Fold title="Data apotek di struk">
         <div className="form-grid">
           <label>Nama apotek<input value={s.namaApotek} onChange={(e) => setS({ ...s, namaApotek: e.target.value })} /></label>
           <label>Alamat<input value={s.alamat} onChange={(e) => setS({ ...s, alamat: e.target.value })} /></label>
@@ -44,9 +43,8 @@ export function Settings() {
         </div>
         <label>Tulisan di bawah struk<textarea rows={3} value={s.footerStruk} onChange={(e) => setS({ ...s, footerStruk: e.target.value })} /></label>
         <div className="row end"><button className="primary" onClick={save}>Simpan</button></div>
-      </section>
-      <section className="card stack-f">
-        <h3>Printer thermal</h3>
+      </Fold>
+      <Fold title="Printer thermal">
         <p>Status: <b>{printer ? `terhubung (${printer.kind === 'bluetooth' ? 'Bluetooth' : 'USB'}: ${printer.name})` : 'belum terhubung'}</b></p>
         <p className="muted small">Nyalakan printer thermal, lalu tekan Hubungkan. Ini jalan di Chrome atau Edge (komputer dan Android), tidak di Safari iPhone. Di halaman pratinjau ini, akses printer diblokir. Untuk mencoba printer, buka aplikasi dari hosting sendiri.</p>
         <div className="row wrap">
@@ -54,9 +52,8 @@ export function Settings() {
           <button disabled={!support.usb} onClick={() => conn(connectUsb)}>Hubungkan printer USB (kabel)</button>
           {printer && <><button onClick={() => testPrint(settings).catch((e) => toast(e.message, 'err'))}>Coba cetak</button><button className="ghost" onClick={disconnect}>Putuskan</button></>}
         </div>
-      </section>
-      <section className="card stack-f">
-        <h3>Saran belanja dan pengingat</h3>
+      </Fold>
+      <Fold title="Saran belanja dan pengingat">
         <p className="muted small">Angka awal di data contoh hanya contoh. Sesuaikan dengan kebiasaan belanja apotek: berapa hari sekali barang dipesan dan berapa lama distributor mengirim.</p>
         <div className="form-grid">
           <NumField label="Lihat pemakaian berapa hari terakhir" help={`Kalau dikosongkan dipakai ${BUY_DEFAULT.hariData} hari`} value={b.hariData} onChange={(v) => setB('hariData', v)} />
@@ -64,9 +61,8 @@ export function Settings() {
           <label>Ingatkan obat yang kedaluwarsa dalam<select value={b.edBulan ?? BUY_DEFAULT.edBulan} onChange={(e) => setB('edBulan', Number(e.target.value))}><option value={1}>1 bulan</option><option value={2}>2 bulan</option><option value={3}>3 bulan</option><option value={6}>6 bulan</option></select></label>
         </div>
         <div className="row end"><button className="primary" onClick={saveBuy}>Simpan</button></div>
-      </section>
-      <section className="card stack-f">
-        <h3>Pencegahan kecurangan kasir</h3>
+      </Fold>
+      <Fold title="Pencegahan kecurangan kasir">
         <p className="muted small">Kotak yang dikosongkan berarti belum diatur, dan aturan yang memakainya tidak dijalankan. Angka awalnya sengaja kosong supaya Anda yang menentukan.</p>
         <div className="form-grid">
           <NumField label="Batas menit transaksi susulan" help="Dipakai untuk mencari transaksi susulan setelah struk" value={f.menitSusulan} onChange={(v) => setF('menitSusulan', v)} />
@@ -83,18 +79,16 @@ export function Settings() {
         <h4 style={{ margin: '8px 0 0' }}>Kertas struk di perangkat ini</h4>
         <p className="small">{paperUsed()} struk dicetak sejak gulungan terakhir diganti{paperLeft(settings) !== null ? `, perkiraan sisa ${paperLeft(settings)} struk` : ''}.</p>
         <div className="row"><button onClick={async () => { resetPaper(); bump((x) => x + 1); await logActivity(actorOf(user), 'Ganti gulungan struk', `perangkat ${deviceCode()}`); toast('Hitungan kertas diulang dari nol'); }}>Ganti gulungan</button></div>
-      </section>
-      <section className="card stack-f">
-        <h3>Perangkat ini</h3>
+      </Fold>
+      <Fold title="Perangkat ini">
         <p>Kode perangkat: <b>{deviceCode()}</b> (dipakai di nomor struk agar tidak bentrok antar kasir)</p>
         <p>Penyimpanan: {memoryOnly ? <b className="err">sementara, data hilang saat halaman ditutup</b> : <b>IndexedDB di perangkat, tetap ada saat offline</b>}{APP_MODE === 'app' && ', lalu dikirim ke server induk'}</p>
-      </section>
+      </Fold>
       {APP_MODE === 'app' && <SyncPanel />}
-      {APP_MODE === 'demo' && <section className="card stack-f">
-        <h3>Data demo</h3>
+      {APP_MODE === 'demo' && <Fold title="Data demo">
         <p className="muted small">Kembalikan semua data ke contoh awal. Semua jualan dan perubahan selama mencoba akan hilang.</p>
         <div className="row"><button className="danger" onClick={() => setAsk(true)}>Kembalikan data contoh</button></div>
-      </section>}
+      </Fold>}
       {ask && <Confirm danger title="Kembalikan data contoh?" text="Semua data di perangkat ini diganti dengan data contoh awal." onNo={() => setAsk(false)} onYes={async () => { setAsk(false); await resetDemo(); location.hash = ''; location.reload(); }} />}
     </div>
   );

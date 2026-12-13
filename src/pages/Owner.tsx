@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db';
-import { useApp, useAsync, Hint, Icon } from '../ui';
+import { useApp, useAsync, Hint, Icon, Period } from '../ui';
 import { rp, tgl, ymd, addDays, daysUntil } from '../lib/fmt';
 import { balances } from '../lib/core';
 import { buyCfg } from '../lib/buy';
@@ -77,8 +77,8 @@ export function Owner() {
 
       {!hideSetup && nDone < steps.length && <section className="setup" aria-label="Langkah awal">
         <div className="setup-h"><span>Persiapan apotek, {nDone} dari {steps.length} selesai. Berikutnya: <b>{steps[iNext].t.toLowerCase()}</b></span>
-          <button onClick={() => go(steps[iNext].to)}>Kerjakan</button><button className="ghost" onClick={closeSetup}>Sembunyikan</button></div>
-        <details><summary>Lihat semua langkah</summary><ol>{steps.map((x, i) => <li key={i} className={x.done ? 'done' : ''}><button onClick={() => go(x.to)}><span className="tick">{x.done ? <Icon name="cek" size={18} /> : i + 1}</span><span><b>{x.t}</b><small>{x.d}</small></span></button></li>)}</ol></details>
+          <button onClick={() => go(steps[iNext].to)}>Kerjakan</button></div>
+        <details><summary>Lihat semua langkah</summary><button className="ghost" onClick={closeSetup}>Sembunyikan daftar ini</button><ol>{steps.map((x, i) => <li key={i} className={x.done ? 'done' : ''}><button onClick={() => go(x.to)}><span className="tick">{x.done ? <Icon name="cek" size={18} /> : i + 1}</span><span><b>{x.t}</b><small>{x.d}</small></span></button></li>)}</ol></details>
       </section>}
       <h2 className="sec-h">Perlu ditindak</h2>
       <Attention showUtang={false}>
@@ -94,7 +94,7 @@ export function Owner() {
 
       <div className="page-h stats-h">
         <div><h2>Perkembangan usaha</h2><p className="page-sub">{tgl(p.from)} sampai {tgl(p.to)}</p></div>
-        <div className="seg" role="group" aria-label="Pilih periode">{PERIODS.map(([key, l]) => <button key={key} className={pk === key ? 'act' : ''} aria-pressed={pk === key} onClick={() => setPk(key)}>{l}</button>)}</div>
+        <Period items={PERIODS as any} value={pk} onChange={setPk} />
       </div>
       <div className="kpis">
         <div className="kpi"><span>Penjualan</span><b>{rp(k.omzet)}</b><Delta v={change(k.omzet, kp.omzet)} /><small>dibanding {p.days} hari sebelumnya</small></div>

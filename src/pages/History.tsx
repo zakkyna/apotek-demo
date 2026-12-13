@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db';
-import { useApp, actorOf, Modal, Badge, Confirm, Empty, Hint } from '../ui';
+import { useApp, actorOf, Modal, Badge, Confirm, Empty, Hint, RowActions } from '../ui';
 import { rp, jam, ymd, parseYmd, DAY } from '../lib/fmt';
 import { voidSale, returnSale, metodeNama } from '../lib/core';
 import { ReceiptModal } from './Receipt';
@@ -28,17 +28,19 @@ export function History() {
       {!list.length && <Empty title="Belum ada jualan di tanggal ini">Pilih tanggal lain di atas, atau mulai jualan di menu Kasir.</Empty>}
       <div className="scroll">
         <table className="stack">
-          <thead><tr><th>Jam</th><th>No. struk</th><th>Kasir</th><th>Bayar pakai</th><th>Total</th><th>Status</th><th></th></tr></thead>
+          <thead><tr><th>Jam</th><th className="nl">No. struk</th><th>Kasir</th><th className="nl">Bayar pakai</th><th className="mv">Total</th><th className="nl">Status</th><th></th></tr></thead>
           <tbody>
             {list.map((x) => (
               <tr key={x.id} className={x.status === 'void' ? 'void' : ''}>
                 <td>{jam(x.createdAt)}</td><td>{x.noStruk}</td><td>{x.kasirNama}</td><td>{metodeNama(x.metodeBayar)}</td><td>{rp(x.total)}</td>
                 <td>{x.status === 'void' ? <Badge tone="red">Dibatalkan</Badge> : x.items.some((i: any) => i.returnedQty) ? <Badge tone="amber">Ada barang kembali</Badge> : <Badge tone="green">Selesai</Badge>}</td>
-                <td className="actions">
-                  <button onClick={() => setView(x)}>Lihat struk</button>
-                  {x.status === 'selesai' && <button onClick={async () => { const a = await approve('sale.void', `Batalkan transaksi ${x.noStruk}`); if (a) setVoiding({ sale: x, by: a }); }}>Batalkan</button>}
-                  {x.status === 'selesai' && <button onClick={async () => { const a = await approve('sale.return', `Retur barang dari ${x.noStruk}`); if (a) setRet({ sale: x, by: a }); }}>Retur</button>}
-                </td>
+                <td><RowActions title={x.noStruk} items={[
+                  { label: 'Lihat struk', onClick: () => setView(x) },
+                  ...(x.status === 'selesai' ? [
+                    { label: 'Batalkan', danger: true, onClick: async () => { const a = await approve('sale.void', `Batalkan transaksi ${x.noStruk}`); if (a) setVoiding({ sale: x, by: a }); } },
+                    { label: 'Retur', onClick: async () => { const a = await approve('sale.return', `Retur barang dari ${x.noStruk}`); if (a) setRet({ sale: x, by: a }); } },
+                  ] : []),
+                ]} /></td>
               </tr>
             ))}
           </tbody>

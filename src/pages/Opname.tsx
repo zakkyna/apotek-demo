@@ -1,7 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db';
-import { useApp, actorOf, Empty, Badge, Confirm, Hint, Icon } from '../ui';
+import { useApp, actorOf, Empty, Badge, Confirm, Hint, Icon, Tabs } from '../ui';
 import { tgl, num, rp, ymd } from '../lib/fmt';
 import { saveOpname } from '../lib/core';
 import { matchScan } from '../lib/report';
@@ -90,11 +90,11 @@ export function Opname() {
 
   return (
     <div className="page">
-      <div className="page-h"><div><h1>Hitung stok</h1><p className="page-sub">Hitung barang di rak sambil kasir tetap jualan. Selisih jumlah dan nilainya langsung terlihat sebelum disimpan.</p></div></div>
-      <div className="tabs"><button className={tab === 'hitung' ? 'act' : ''} onClick={() => setTab('hitung')}>Hitung sekarang</button><button className={tab === 'riwayat' ? 'act' : ''} onClick={() => setTab('riwayat')}>Riwayat ({hist.length})</button></div>
+      <div className="page-h"><div><h1>Hitung stok</h1><p className="page-sub info-src">Hitung barang di rak sambil kasir tetap jualan. Selisih jumlah dan nilainya langsung terlihat sebelum disimpan.</p></div></div>
+      <Tabs items={[['hitung', 'Hitung sekarang'], ['riwayat', `Riwayat (${hist.length})`]]} value={tab} onChange={setTab} />
 
       {tab === 'hitung' && <>
-        <div className="kpis kpis-4">
+        <div className={'kpis kpis-4' + (filled.length ? '' : ' none')}>
           <div className="kpi"><span>Barang di daftar</span><b>{num(cat.products.length)}</b><small>barang aktif</small></div>
           <div className="kpi"><span>Sudah dihitung</span><b>{num(nDihitung)} <em>/ {num(cat.products.length)}</em></b><div className="meter"><i style={{ width: `${cat.products.length ? (nDihitung / cat.products.length) * 100 : 0}%` }} /></div></div>
           <div className="kpi"><span>Selisih jumlah</span><b className={totSelPcs < 0 ? 'neg' : totSelPcs > 0 ? 'warn-c' : ''}>{totSelPcs > 0 ? '+' : ''}{num(totSelPcs)} <em>pcs</em></b><small>{filled.filter(([, v]) => Number(v.fisik) !== v.snap).length} barang beda</small></div>
@@ -107,9 +107,9 @@ export function Opname() {
           <button type="button" className="ghost icon" onClick={() => setCam(true)} title="Scan pakai kamera" aria-label="Scan pakai kamera"><Icon name="kamera" /></button>
           <button className="primary" disabled={!scan.trim()}><Icon name="plus" size={18} />Tambah 1</button>
         </form>
-        {scanMsg ? <p className={'scan-msg ' + (scanMsg.ok ? 'ok' : 'bad')} role="status">{scanMsg.t}</p> : <p className="muted small scan-msg">Setiap scan menambah 1 satuan yang di-scan ke hitungan fisik. Scan barcode strip = 1 strip. Bisa juga ketik angkanya langsung di daftar.</p>}
+        {scanMsg ? <p className={'scan-msg ' + (scanMsg.ok ? 'ok' : 'bad')} role="status">{scanMsg.t}</p> : <p className="muted small scan-msg info-src">Setiap scan menambah 1 satuan yang di-scan ke hitungan fisik. Scan barcode strip = 1 strip. Bisa juga ketik angkanya langsung di daftar.</p>}
 
-        {giliran && <div className="row wrap turn"><p className="grow small">Saran giliran hari ini: <b>{giliran}</b>. Menghitung satu golongan per hari lebih ringan daripada menghitung semua di akhir bulan, dan selisih ketahuan lebih cepat.</p>{gol !== giliran && <button onClick={() => setGol(giliran)}>Hitung giliran hari ini</button>}</div>}
+        {giliran && <div className="row wrap turn"><p className="grow small">Saran giliran hari ini: <b>{giliran}</b>.<span className="info-src"> Menghitung satu golongan per hari lebih ringan daripada menghitung semua di akhir bulan, dan selisih ketahuan lebih cepat.</span></p>{gol !== giliran && <button onClick={() => setGol(giliran)}>Hitung giliran hari ini</button>}</div>}
 
         <div className="row wrap filters">
           <input className="grow" placeholder="Cari nama atau kode barang" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -121,7 +121,7 @@ export function Opname() {
 
         {!list.length ? <Empty title={filter === 'beda' ? 'Tidak ada selisih' : filter === 'belum' ? 'Semua barang sudah dihitung' : 'Tidak ada barang yang cocok'}>{filter === 'beda' ? 'Barang yang sudah dihitung jumlahnya sama dengan catatan.' : 'Ubah pencarian atau saringan di atas.'}</Empty> :
           <div className="scroll"><table className="op-tbl">
-            <thead><tr><th>Barang</th><th>Menurut catatan</th><th>Hasil hitung (pcs)</th><th>Selisih</th><th>Selisih nilai</th><th>Catatan</th></tr></thead>
+            <thead><tr><th>Barang</th><th className="mv">Menurut catatan</th><th>Hasil hitung (pcs)</th><th>Selisih</th><th>Selisih nilai</th><th>Catatan</th></tr></thead>
             <tbody>{list.map((p) => {
               const c = counts[p.id]; const s = c ? c.snap : sistem[p.id] || 0; const sel = selOf(p.id);
               return <tr key={p.id} className={sel === null ? '' : sel === 0 ? 'ok-row' : 'diff-row'}>
@@ -142,7 +142,7 @@ export function Opname() {
 
         <div className="sticky-act row wrap">
           <input className="grow" value={catatan} onChange={(e) => setCatatan(e.target.value)} placeholder="Catatan hitungan, mis. rak depan sore hari" aria-label="Catatan hitungan" />
-          <button className="primary" disabled={!filled.length} onClick={() => setAsk(true)}>Simpan hasil hitung ({filled.length} barang)</button>
+          <button className="primary" disabled={!filled.length} onClick={() => setAsk(true)}>Simpan<span className="w-only"> hasil hitung</span> ({filled.length} barang)</button>
         </div>
         {!filled.length && <Hint>Cara paling cepat: scan barcode setiap barang di rak satu per satu. Untuk barang tanpa barcode, ketik jumlahnya di kolom Hasil hitung, atau tekan Sama kalau jumlahnya cocok.</Hint>}
       </>}

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, put } from '../db';
-import { useApp, actorOf, Modal, Badge } from '../ui';
+import { useApp, actorOf, Modal, Badge, More, TopButton, RowActions } from '../ui';
 import { PERMS, effectivePerms, permName } from '../lib/perms';
 import { logActivity, logChange, changeCollector } from '../lib/core';
 
@@ -33,16 +33,16 @@ export function Users() {
   };
   return (
     <div className="page">
-      <div className="page-h"><h1>Karyawan &amp; izin</h1><div className="row">{user.isOwner && <button className="ghost" onClick={() => setHandover(true)}>Serahkan kepemilikan</button>}<button className="primary" onClick={() => setEd({ nama: '', pin: '', roles: ['kasir'], extraPerms: [], revokedPerms: [], isOwner: false, aktif: true })}>Tambah akun</button></div></div>
-      <p className="page-sub">Setiap karyawan masuk dengan PIN sendiri. Satu orang boleh punya beberapa peran (misalnya kasir sekaligus apoteker), dan izinnya bisa ditambah atau dikurangi per orang. Pemilik hanya satu dan boleh melakukan semuanya.</p>
+      <div className="page-h"><h1>Karyawan &amp; izin</h1><div className="row">{user.isOwner && <More items={[{ label: 'Serahkan kepemilikan', onClick: () => setHandover(true) }]} />}<TopButton primary label="Tambah akun" short="Akun" icon="plus" onClick={() => setEd({ nama: '', pin: '', roles: ['kasir'], extraPerms: [], revokedPerms: [], isOwner: false, aktif: true })} /></div></div>
+      <p className="page-sub info-src">Setiap karyawan masuk dengan PIN sendiri. Satu orang boleh punya beberapa peran (misalnya kasir sekaligus apoteker), dan izinnya bisa ditambah atau dikurangi per orang. Pemilik hanya satu dan boleh melakukan semuanya.</p>
       <div className="scroll"><table>
-        <thead><tr><th>Nama</th><th>Peran</th><th>Izin khusus</th><th>Status</th><th></th></tr></thead>
+        <thead><tr><th>Nama</th><th className="nl">Peran</th><th className="nl">Izin khusus</th><th className="mv">Status</th><th></th></tr></thead>
         <tbody>{users.map((u) => <tr key={u.id}>
           <td>{u.nama}</td>
           <td>{u.isOwner ? <Badge tone="blue">Owner</Badge> : u.roles.map((r: string) => <Badge key={r}>{roles.find((x) => x.kode === r)?.nama || r}</Badge>)}</td>
           <td className="small">{u.extraPerms.map((p: string) => <div key={p}>+ {permName(p)}</div>)}{u.revokedPerms.map((p: string) => <div key={p} className="err">− {permName(p)}</div>)}</td>
           <td>{u.aktif ? <Badge tone="green">Aktif</Badge> : <Badge>Nonaktif</Badge>}</td>
-          <td><div className="row">{can('log.view') && <button className="ghost" onClick={() => go('log/' + u.id)}>Aktivitas</button>}{!u.isOwner && <button className="ghost" onClick={() => setEd(JSON.parse(JSON.stringify(u)))}>Ubah</button>}</div></td>
+          <td><RowActions title={u.nama} items={[...(!u.isOwner ? [{ label: 'Ubah', onClick: () => setEd(JSON.parse(JSON.stringify(u))) }] : []), ...(can('log.view') ? [{ label: 'Aktivitas', onClick: () => go('log/' + u.id) }] : [])]} /></td>
         </tr>)}</tbody>
       </table></div>
       <h3>Izin per peran</h3>

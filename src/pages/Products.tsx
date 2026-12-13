@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import JsBarcode from 'jsbarcode';
 import { db, put, uid } from '../db';
-import { useApp, actorOf, Modal, Badge, MoneyInput, Empty } from '../ui';
-import { rp, num, ymd, daysUntil } from '../lib/fmt';
+import { useApp, actorOf, Modal, Badge, MoneyInput, Empty, TopButton, useMobile } from '../ui';
+import { rp, num, ymd, tgl, daysUntil } from '../lib/fmt';
 import { logActivity, changeCollector, newBarcode } from '../lib/core';
 import { printLabel, printerState, browserPrint } from '../lib/printer';
 import { useCatalog, stockText } from './Pos';
@@ -12,6 +12,7 @@ export function Products() {
   const cat = useCatalog();
   const [s, setS] = useState('');
   const [edit, setEdit] = useState<any>(null);
+  const m = useMobile();
   const [filter, setFilter] = useState('semua');
   const today = ymd(Date.now());
   const rows = cat.products.filter((p) => p.nama.toLowerCase().includes(s.toLowerCase()) || p.sku.toLowerCase().includes(s.toLowerCase())).map((p) => {
@@ -27,13 +28,14 @@ export function Products() {
       <div className="page-h"><h1>Daftar barang &amp; stok</h1>
         <div className="row wrap">
           <input placeholder="Cari nama atau kode barang" value={s} onChange={(e) => setS(e.target.value)} />
-          <select value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filter"><option value="semua">Semua barang</option><option value="rendah">Stok hampir habis</option><option value="ed">Kedaluwarsa dalam 3 bulan</option></select>
-          {can('product.manage') && <button className="primary" onClick={() => setEdit({ id: null, sku: '', nama: '', tipe: 'obat', golongan: 'Bebas', minStok: 0, aktif: true })}>Tambah barang</button>}
+          {!m && <select value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filter"><option value="semua">Semua barang</option><option value="rendah">Stok hampir habis</option><option value="ed">Kedaluwarsa dalam 3 bulan</option></select>}
+          {can('product.manage') && <TopButton primary label="Tambah barang" short="Barang" icon="plus" onClick={() => setEdit({ id: null, sku: '', nama: '', tipe: 'obat', golongan: 'Bebas', minStok: 0, aktif: true })} />}
         </div>
       </div>
+      {m && <div className="chips">{[['semua', 'Semua'], ['rendah', 'Hampir habis'], ['ed', 'Segera kedaluwarsa']].map(([k, l]) => <button key={k} className={filter === k ? 'act' : ''} aria-pressed={filter === k} onClick={() => setFilter(k)}>{l}</button>)}</div>}
       <div className="scroll">
         <table className="stack">
-          <thead><tr><th>Barang</th><th>Kode</th><th>Sisa stok</th><th>Harga jual</th><th>Kedaluwarsa terdekat</th><th></th></tr></thead>
+          <thead><tr><th>Barang</th><th className="hm">Kode</th><th className="mv">Sisa stok</th><th className="nl">Harga jual</th><th>Kedaluwarsa terdekat</th><th></th></tr></thead>
           <tbody>
             {rows.map(({ p, st, edNear, expired, low, soon }) => (
               <tr key={p.id}>
@@ -41,7 +43,7 @@ export function Products() {
                 <td style={{ whiteSpace: 'nowrap' }}>{p.sku}</td>
                 <td>{stockText(st, cat.unitsOf(p.id))} {low && <Badge tone="amber">Hampir habis</Badge>}</td>
                 <td className="small">{cat.unitsOf(p.id).map((u) => `${u.nama} ${rp(u.hargaJual)}`).join(' · ')}</td>
-                <td>{edNear || '-'} {soon && <Badge tone="amber">{daysUntil(edNear)} hari lagi</Badge>} {expired > 0 && <Badge tone="red">{num(expired)} pcs sudah kedaluwarsa</Badge>}</td>
+                <td>{edNear ? tgl(edNear) : '-'} {soon && <Badge tone="amber">{daysUntil(edNear)} hari lagi</Badge>} {expired > 0 && <Badge tone="red">{num(expired)} pcs sudah kedaluwarsa</Badge>}</td>
                 <td><button onClick={() => setEdit(p)}>Buka</button></td>
               </tr>
             ))}

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, put } from '../db';
-import { useApp, actorOf, Modal, MoneyInput, Badge, Empty, Hint, Icon, Confirm, useAsync } from '../ui';
+import { useApp, actorOf, Modal, MoneyInput, Badge, Empty, Hint, Icon, Confirm, useAsync, Tabs, TopButton } from '../ui';
 import { rp, tgl, ymd, addDays } from '../lib/fmt';
 import { createPurchase, logActivity, findDuplicateFaktur } from '../lib/core';
 import { purchaseSuggestions, createPurchaseOrder, setPOStatus, PO_STATUS, poText, waLink, poTotalText, buyCfg, type Suggestion } from '../lib/buy';
@@ -23,14 +23,14 @@ export function Purchases() {
     <div className="page">
       <div className="page-h"><h1>Barang masuk</h1>
         <div className="row wrap">
-          <div className="tabs">{TABS.map(([k, l]) => <button key={k} className={tab === k ? 'act' : ''} onClick={() => setTab(k)}>{k === 'sp' && spOpen ? `${l} (${spOpen})` : l}</button>)}</div>
-          <button className="primary" onClick={() => setForm({})}>Catat faktur baru</button>
+          <Tabs items={TABS.map(([k, l]) => [k, k === 'sp' && spOpen ? `${l} (${spOpen})` : l] as const)} value={tab} onChange={setTab} />
+          <TopButton primary label="Catat faktur baru" short="Faktur" icon="plus" onClick={() => setForm({})} />
         </div>
       </div>
-      {tab === 'faktur' && <p className="page-sub">Barang yang datang dari distributor (PBF). Setiap faktur yang dicatat langsung menambah stok.</p>}
+      {tab === 'faktur' && <p className="page-sub info-src">Barang yang datang dari distributor (PBF). Setiap faktur yang dicatat langsung menambah stok.</p>}
       {tab === 'faktur' && !purchases.length && <Empty title="Belum ada faktur">Tekan "Catat faktur baru" saat barang dari distributor datang.</Empty>}
       {tab === 'faktur' && purchases.length > 0 && <div className="scroll"><table className="stack">
-        <thead><tr><th>Tanggal</th><th>No. faktur</th><th>Distributor</th><th>Jenis barang</th><th>Total</th><th>Cara bayar</th><th>Status</th></tr></thead>
+        <thead><tr><th className="nl">Tanggal</th><th className="nl">No. faktur</th><th className="ti">Distributor</th><th>Jenis barang</th><th className="mv">Total</th><th className="nl">Cara bayar</th><th className="nl">Status</th></tr></thead>
         <tbody>{purchases.map((p) => <tr key={p.id}><td>{tgl(p.tglFaktur)}</td><td>{p.noFaktur}{p.nomorGanda && <> <Badge tone="red">Nomor ganda</Badge></>}</td><td>{p.supplierNama}</td><td>{p.items.length}</td><td>{rp(p.total)}</td>
           <td>{p.metode === 'tunai' ? 'Bayar langsung' : `Tempo, sampai ${tgl(p.jatuhTempo)}`}</td>
           <td>{p.status === 'lunas' ? <Badge tone="green">Lunas</Badge> : p.status === 'sebagian' ? <Badge tone="amber">Dicicil</Badge> : <Badge tone="red">Belum dibayar</Badge>}</td></tr>)}</tbody>
@@ -53,7 +53,7 @@ function PriceHistory({ purchases }: { purchases: any[] }) {
     <>
       <label>Pilih barang<select value={pid} onChange={(e) => setPid(e.target.value)}>{cat.products.filter((p) => p.tipe !== 'racikan').map((p) => <option key={p.id} value={p.id}>{p.nama}</option>)}</select></label>
       {!rows.length ? <Empty title="Barang ini belum pernah dibeli">Harga beli muncul di sini setelah ada faktur.</Empty> : <table>
-        <thead><tr><th>Tanggal</th><th>Distributor</th><th>Harga beli</th><th>Per pcs</th></tr></thead>
+        <thead><tr><th className="nl">Tanggal</th><th className="ti">Distributor</th><th className="mv">Harga beli</th><th>Per pcs</th></tr></thead>
         <tbody>{rows.map((r, i) => <tr key={i}><td>{tgl(r.tgl)}</td><td>{r.pbf}</td><td>{rp(r.harga)} / {r.unitNama}</td><td>{rp(r.perPcs)} {r.perPcs === best && <Badge tone="green">Paling murah</Badge>}</td></tr>)}</tbody>
       </table>}
       <p className="muted small">Harga jual sekarang: {cat.unitsOf(pid).map((u) => `${u.nama} ${rp(u.hargaJual)}`).join(' · ')}</p>
@@ -103,7 +103,7 @@ function PurchaseForm({ onClose, po }: { onClose: () => void; po?: any }) {
   };
   return (
     <Modal title={po ? `Terima barang dari ${po.noSP}` : 'Catat faktur barang masuk'} onClose={onClose} wide>
-      <Hint>{po ? 'Barang dan jumlah sudah diisi dari surat pesanan. Sesuaikan dengan faktur yang datang (jumlah bisa berbeda kalau distributor kirim sebagian), lalu isi harga, nomor faktur, dan tanggal kedaluwarsa. ' : 'Salin isi faktur dari distributor. '}Tanggal kedaluwarsa (ED) wajib diisi untuk setiap barang. Nomor batch boleh dikosongkan.</Hint>
+      <Hint show>{po ? 'Barang dan jumlah sudah diisi dari surat pesanan. Sesuaikan dengan faktur yang datang (jumlah bisa berbeda kalau distributor kirim sebagian), lalu isi harga, nomor faktur, dan tanggal kedaluwarsa. ' : 'Salin isi faktur dari distributor. '}Tanggal kedaluwarsa (ED) wajib diisi untuk setiap barang. Nomor batch boleh dikosongkan.</Hint>
       <div className="form-grid">
         <label>Distributor<select value={h.supplierId} onChange={(e) => setH({ ...h, supplierId: e.target.value })}><option value="">Pilih distributor</option>{sups.map((s) => <option key={s.id} value={s.id}>{s.nama}</option>)}</select></label>
         <label>Nomor faktur<input value={h.noFaktur} onChange={(e) => setH({ ...h, noFaktur: e.target.value })} /></label>
@@ -188,9 +188,9 @@ function PurchaseOrders({ onReceive }: { onReceive: (po: any) => void }) {
   if (!pos.length) return <Empty title="Belum ada surat pesanan">Buka "Saran belanja", pilih barang, lalu tekan "Buat surat pesanan".</Empty>;
   return (
     <>
-      <p className="page-sub">Surat pesanan (SP) adalah daftar pesanan ke distributor. Stok belum bertambah sampai barangnya datang dan fakturnya dicatat lewat "Terima barang".</p>
+      <p className="page-sub info-src">Surat pesanan (SP) adalah daftar pesanan ke distributor. Stok belum bertambah sampai barangnya datang dan fakturnya dicatat lewat "Terima barang".</p>
       <div className="scroll"><table>
-        <thead><tr><th>No. SP</th><th>Tanggal</th><th>Distributor</th><th>Barang</th><th>Status</th><th></th></tr></thead>
+        <thead><tr><th className="nl">No. SP</th><th className="nl">Tanggal</th><th className="ti">Distributor</th><th className="mv">Barang</th><th className="nl">Status</th><th></th></tr></thead>
         <tbody>{pos.map((p) => <tr key={p.id}><td>{p.noSP}</td><td>{tgl(p.tanggal)}</td><td>{p.supplierNama}</td><td>{p.items.length} jenis</td>
           <td><Badge tone={PO_STATUS[p.status]?.[1]}>{PO_STATUS[p.status]?.[0] || p.status}</Badge></td>
           <td><button className="ghost" onClick={() => setOpen(p)}>Lihat</button></td></tr>)}</tbody>

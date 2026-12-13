@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { db } from './db';
 import { effectivePerms, permName } from './lib/perms';
 import { logActivity } from './lib/core';
@@ -89,9 +90,80 @@ export function Empty({ children, title }: { children?: React.ReactNode; title?:
   return <div className="empty">{title && <b>{title}</b>}{children && <span>{children}</span>}</div>;
 }
 
-/** Kotak petunjuk singkat untuk orang yang baru pakai. */
-export function Hint({ children }: { children: React.ReactNode }) {
-  return <p className="hint"><Icon name="info" size={20} /><span>{children}</span></p>;
+const HP = '(max-width: 860px)';
+/** True di layar HP. Dipakai bila susunannya memang berbeda, bukan sekadar ukurannya. */
+export function useMobile() {
+  const [m, setM] = useState(() => matchMedia(HP).matches);
+  useEffect(() => { const q = matchMedia(HP); const h = () => setM(q.matches); q.addEventListener('change', h); return () => q.removeEventListener('change', h); }, []);
+  return m;
+}
+/** Isi yang di HP pindah ke kanan bar atas. */
+function TopSlot({ children }: { children: React.ReactNode }) {
+  const [el, setEl] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => setEl(document.getElementById('top-slot')), []);
+  return el ? createPortal(children, el) : null;
+}
+/** Satu aksi halaman: tombol biasa di layar lebar, tombol pendek di bar atas di HP. */
+export function TopButton({ label, short, icon, primary, onClick }: { label: string; short: string; icon?: string; primary?: boolean; onClick: () => void }) {
+  const m = useMobile();
+  if (!m) return <button className={primary ? 'primary' : 'ghost'} onClick={onClick}>{label}</button>;
+  return <TopSlot><button className={'top-b' + (primary ? ' pri' : '')} onClick={onClick} aria-label={label}>{icon && <Icon name={icon} size={18} />}{short}</button></TopSlot>;
+}
+export type Act = { label: string; onClick: () => void; danger?: boolean; title?: string };
+function Sheet({ title, items, onClose }: { title: string; items: Act[]; onClose: () => void }) {
+  return createPortal(<Modal title={title} onClose={onClose}><div className="sheet-l">{items.map((x) => <button key={x.label} className={x.danger ? 'danger-t' : ''} onClick={() => { onClose(); x.onClick(); }}>{x.label}</button>)}</div></Modal>, document.body);
+}
+/** Aksi tambahan halaman: berjajar di layar lebar, menu titik tiga di HP. */
+export function More({ items, title = 'Pilihan lain' }: { items: Act[]; title?: string }) {
+  const m = useMobile();
+  const [open, setOpen] = useState(false);
+  if (!m) return <>{items.map((x) => <button key={x.label} title={x.title} onClick={x.onClick}>{x.label}</button>)}</>;
+  return <><TopSlot><button className="ghost icon more-b" onClick={() => setOpen(true)} aria-label={title}><Icon name="titik" /></button></TopSlot>{open && <Sheet title={title} items={items} onClose={() => setOpen(false)} />}</>;
+}
+/** Aksi satu baris tabel: berjajar di layar lebar; di HP seluruh baris ditekan lalu muncul pilihannya. */
+export function RowActions({ title, items }: { title: string; items: Act[] }) {
+  const m = useMobile();
+  const [open, setOpen] = useState(false);
+  if (!items.length) return null;
+  if (!m) return <div className="actions">{items.map((x) => <button key={x.label} onClick={x.onClick}>{x.label}</button>)}</div>;
+  return <><button className="row-b" onClick={() => (items.length === 1 ? items[0].onClick() : setOpen(true))}>{items.length === 1 ? items[0].label : 'Pilihan'}</button>{open && <Sheet title={title} items={items} onClose={() => setOpen(false)} />}</>;
+}
+/** Tab satu baris. Bila tidak muat, bisa digeser dan ada tanda panah di sisi yang masih ada isinya. */
+export function Tabs({ items, value, onChange }: { items: readonly (readonly [string, string])[]; value: string; onChange: (k: any) => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [edge, setEdge] = useState({ l: false, r: false });
+  const look = () => { const e = ref.current; if (e) setEdge({ l: e.scrollLeft > 4, r: e.scrollLeft + e.clientWidth < e.scrollWidth - 4 }); };
+  useEffect(() => {
+    const e = ref.current; if (!e) return;
+    const a = e.querySelector<HTMLElement>('.act');
+    if (a) e.scrollLeft = a.offsetLeft - (e.clientWidth - a.offsetWidth) / 2;
+    look();
+    const ro = new ResizeObserver(look); ro.observe(e);
+    return () => ro.disconnect();
+  }, [value, items.length]);
+  const geser = (d: number) => ref.current?.scrollBy({ left: d * ref.current.clientWidth * 0.7, behavior: 'smooth' });
+  return <div className={'tabs-w' + (edge.l ? ' more-l' : '') + (edge.r ? ' more-r' : '')}>
+    <div className="tabs" ref={ref} onScroll={look}>{items.map(([k, l]) => <button key={k} className={value === k ? 'act' : ''} aria-pressed={value === k} onClick={() => onChange(k)}>{l}</button>)}</div>
+    {edge.l && <button className="tab-go l" tabIndex={-1} aria-hidden="true" onClick={() => geser(-1)}><Icon name="kiri" size={18} /></button>}
+    {edge.r && <button className="tab-go r" tabIndex={-1} aria-hidden="true" onClick={() => geser(1)}><Icon name="kanan" size={18} /></button>}
+  </div>;
+}
+/** Pilihan periode: tombol berjajar di layar lebar, satu dropdown di HP. */
+export function Period({ items, value, onChange }: { items: readonly (readonly [string, string])[]; value: string; onChange: (k: any) => void }) {
+  const m = useMobile();
+  if (m) return <select className="period" value={value} onChange={(e) => onChange(e.target.value)} aria-label="Pilih periode">{items.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>;
+  return <div className="seg" role="group" aria-label="Pilih periode">{items.map(([k, l]) => <button key={k} className={value === k ? 'act' : ''} aria-pressed={value === k} onClick={() => onChange(k)}>{l}</button>)}</div>;
+}
+/** Bagian halaman yang di HP bisa dilipat. */
+export function Fold({ title, open, children }: { title: string; open?: boolean; children: React.ReactNode }) {
+  const m = useMobile();
+  if (!m) return <section className="card stack-f"><h3>{title}</h3>{children}</section>;
+  return <details className="card fold" open={open}><summary>{title}<Icon name="bawah" size={18} /></summary><div className="stack-f">{children}</div></details>;
+}
+
+/** Petunjuk singkat. Di HP disembunyikan di balik tombol i di bar atas, kecuali diberi "show". */
+export function Hint({ children, show }: { children: React.ReactNode; show?: boolean }) {
+  return <p className={'hint' + (show ? '' : ' info-src')}><Icon name="info" size={20} /><span>{children}</span></p>;
 }
 
 const ICONS: Record<string, string> = {
@@ -121,6 +193,10 @@ const ICONS: Record<string, string> = {
   keluar: 'M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10',
   cek: 'M5 12.5 10 17l9-10',
   silang: 'M6 6l12 12M18 6 6 18',
+  titik: 'M12 5a1 1 0 1 0 0 .01M12 12a1 1 0 1 0 0 .01M12 19a1 1 0 1 0 0 .01',
+  kiri: 'M14.5 6l-6 6 6 6',
+  kanan: 'M9.5 6l6 6-6 6',
+  bawah: 'M6 9.5l6 6 6-6',
   awas: 'M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
 };
 export function Icon({ name, size = 22 }: { name: string; size?: number }) {
