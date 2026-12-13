@@ -1,4 +1,4 @@
-export const rp = (n: number) => 'Rp' + Math.round(n || 0).toLocaleString('id-ID');
+export const rp = (n: number) => { const r = Math.round(n || 0); return (r < 0 ? '-' : '') + 'Rp' + Math.abs(r).toLocaleString('id-ID'); };
 export const num = (n: number) => (n || 0).toLocaleString('id-ID');
 
 export function ymd(t: number | Date) {

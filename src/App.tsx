@@ -28,17 +28,17 @@ const PAGES: Page[] = [
   { key: 'beranda', label: 'Beranda', short: 'Beranda', icon: 'home', group: 'Jualan', ok: (c, u) => !!u?.isOwner || c('report.view'), C: Beranda },
   { key: 'kasir', label: 'Kasir', short: 'Kasir', icon: 'kasir', group: 'Jualan', ok: (c) => c('sale.create'), C: Pos },
   { key: 'transaksi', label: 'Riwayat jualan', short: 'Riwayat', icon: 'struk', group: 'Jualan', ok: (c) => c('sale.create'), C: History },
-  { key: 'produk', label: 'Daftar barang & stok', short: 'Barang', icon: 'barang', group: 'Barang', ok: (c) => c('product.manage') || c('price.change'), C: Products },
+  { key: 'produk', label: 'Barang & stok', short: 'Barang', icon: 'barang', group: 'Barang', ok: (c) => c('product.manage') || c('price.change'), C: Products },
   { key: 'pembelian', label: 'Barang masuk', short: 'Masuk', icon: 'masuk', group: 'Barang', ok: (c) => c('purchase.create'), C: Purchases },
   { key: 'racikan', label: 'Racikan', short: 'Racikan', icon: 'racik', group: 'Barang', ok: (c) => c('recipe.manage') || c('recipe.produce'), C: Racikan },
   { key: 'opname', label: 'Hitung stok', short: 'Hitung', icon: 'hitung', group: 'Barang', ok: (c) => c('stock.opname'), C: Opname },
   { key: 'laporan', label: 'Laporan uang', short: 'Laporan', icon: 'laporan', group: 'Uang', ok: (c) => c('report.view'), C: Reports },
-  { key: 'awas', label: 'Pengawasan kasir & stok', short: 'Awasi', icon: 'awas', group: 'Uang', ok: (c) => c('fraud.view'), C: Watch },
+  { key: 'awas', label: 'Pengawasan', short: 'Awasi', icon: 'awas', group: 'Uang', ok: (c) => c('fraud.view'), C: Watch },
   { key: 'utang', label: 'Utang ke distributor', short: 'Utang', icon: 'utang', group: 'Uang', ok: (c) => c('payable.pay'), C: Payables },
   { key: 'member', label: 'Pelanggan & diskon', short: 'Pelanggan', icon: 'tag', group: 'Uang', ok: (c) => c('member.manage') || c('promo.manage'), C: Members },
   { key: 'akun', label: 'Karyawan & izin', short: 'Karyawan', icon: 'kunci', group: 'Toko', ok: (c) => c('user.manage'), C: Users },
-  { key: 'perubahan', label: 'Riwayat perubahan', short: 'Perubahan', icon: 'riwayat', group: 'Toko', ok: (c) => c('log.view'), C: Changes },
-  { key: 'log', label: 'Catatan aktivitas', short: 'Aktivitas', icon: 'catatan', group: 'Toko', ok: (c) => c('log.view'), C: Activity },
+  { key: 'perubahan', label: 'Perubahan harga & data', short: 'Perubahan', icon: 'riwayat', group: 'Toko', ok: (c) => c('log.view'), C: Changes },
+  { key: 'log', label: 'Aktivitas karyawan', short: 'Aktivitas', icon: 'catatan', group: 'Toko', ok: (c) => c('log.view'), C: Activity },
   { key: 'pengaturan', label: 'Pengaturan', short: 'Atur', icon: 'atur', group: 'Toko', ok: (_c, u) => !!u?.isOwner, C: Settings },
 ];
 const GROUPS = ['Jualan', 'Barang', 'Uang', 'Toko'];
@@ -91,7 +91,6 @@ export default function App() {
   const [toastMsg, setToast] = useState<{ m: string; k: string } | null>(null);
   const [appr, setAppr] = useState<{ perm: string; alasan: string; res: (u: any) => void } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [info, setInfo] = useState(false);
   const tRef = useRef<any>();
 
   useEffect(() => {
@@ -100,8 +99,6 @@ export default function App() {
     window.addEventListener('online', on); window.addEventListener('offline', off); window.addEventListener('hashchange', h);
     return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off); window.removeEventListener('hashchange', h); };
   }, []);
-
-  useEffect(() => setInfo(false), [page]);
 
   const perms = useMemo(() => effectivePerms(user, roles), [user, roles]);
   const can = useCallback((p: string) => perms.has(p), [perms]);
@@ -119,7 +116,7 @@ export default function App() {
   // Halaman lapor dari QR struk: dibuka pelanggan, tanpa login.
   if (page.startsWith('lapor/')) return <Lapor path={page} onBack={() => go('')} />;
   if (!userId || user === null) return <Login onLogin={(id) => { store.set('sessionUser', id); setUserId(id); }} online={online} />;
-  if (user === undefined) return <p className="pad">Sebentar, sedang membuka…</p>;
+  if (user === undefined) return <p className="pad">Sebentar…</p>;
 
   const visible = PAGES.filter((p) => p.ok(can, user));
   const cur = visible.find((p) => p.key === page.split('/')[0]) || visible[0];
@@ -131,30 +128,27 @@ export default function App() {
 
   return (
     <Ctx.Provider value={ctx}>
-      <div className={'shell' + (info ? ' info-on' : '')}>
+      <div className="shell">
         <header className="top">
           <div className={'brand' + (menuOpen || (cur && cur.key !== 'beranda') ? ' lg' : '')}><span className="logo"><Cross /></span><b>{settings.namaApotek || 'Apotek'}</b></div>
           <div className="top-t" role="heading" aria-level={1}>{menuOpen ? 'Menu lainnya' : cur?.key === 'beranda' ? '' : cur?.label}</div>
-          <button className="ghost icon info-b" aria-pressed={info} aria-label="Penjelasan halaman ini" onClick={() => { setInfo((v) => !v); document.querySelector('.main')?.scrollTo({ top: 0 }); }}><Icon name="info" /></button>
           <div id="top-slot" />
-          <span className={'net ' + (online ? 'on' : 'off')} title={online ? 'Terhubung ke internet' : 'Tidak ada internet'}><span>{online ? 'Online' : 'Offline'}</span></span>
           {APP_MODE === 'app' && <SyncChip />}
           <span className="who">{nama}<small>{peran}</small></span>
           <button className="ghost out-b" onClick={logout} title="Keluar dari akun ini"><Icon name="keluar" size={20} /><span className="hide-s">Keluar</span></button>
         </header>
-        {!online && <div className="offline-bar" role="status"><Icon name="awan" size={26} /><div><b>Sedang tidak ada internet</b>Tetap bisa jualan dan cetak struk. Data disimpan di perangkat ini dan dikirim saat internet kembali.</div></div>}
-        {memoryOnly && <div className="notice">Halaman pratinjau ini tidak mengizinkan penyimpanan, jadi data demo hilang saat halaman ditutup. Di Chrome atau Edge biasa, data tersimpan di perangkat.</div>}
+        {!online && <div className="offline-bar" role="status"><Icon name="awan" size={26} /><div><b>Tidak ada internet</b>Tetap bisa jualan.</div></div>}
+        {memoryOnly && <div className="notice">Data contoh hilang saat halaman ditutup.</div>}
         <div className="body">
           <nav className={'side' + (menuOpen ? ' open' : '')} aria-label="Menu utama">
-            <div className="me"><span><b>{nama}</b><small>{peran}, {online ? 'online' : 'offline'}</small></span><button onClick={logout}><Icon name="keluar" size={18} />Keluar</button></div>
+            <div className="me"><span><b>{nama}</b><small>{peran}</small></span><button onClick={logout}><Icon name="keluar" size={18} />Keluar</button></div>
             {GROUPS.map((g) => {
               const items = visible.filter((p) => p.group === g);
               if (!items.length) return null;
               return <React.Fragment key={g}><p className={'nav-h' + (items.every((p) => bottom.includes(p)) ? ' in-bot' : '')}>{g}</p>{items.map((p) => <button key={p.key} className={(p === cur ? 'act' : '') + (bottom.includes(p) ? ' in-bot' : '')} aria-current={p === cur ? 'page' : undefined} onClick={() => go(p.key)}><Icon name={p.icon} size={20} />{p.label}</button>)}</React.Fragment>;
             })}
-            <p className="dev">Perangkat ini: {deviceCode()}</p>
           </nav>
-          <main className="main" onClick={() => menuOpen && setMenuOpen(false)}>{cur ? <cur.C /> : <p className="pad">Akun ini belum diberi izin apa pun. Minta pemilik apotek mengaturnya di menu Karyawan &amp; izin.</p>}</main>
+          <main className="main" onClick={() => menuOpen && setMenuOpen(false)}>{cur ? <cur.C /> : <p className="pad">Akun ini belum punya izin. Minta pemilik apotek mengaturnya.</p>}</main>
         </div>
         <nav className="bottom" aria-label="Menu cepat">
           {bottom.map((p) => <button key={p.key} className={p === cur && !menuOpen ? 'act' : ''} onClick={() => go(p.key)}><Icon name={p.icon} />{p.short}</button>)}

@@ -46,9 +46,9 @@ export function TodayOwner() {
     <div className="in">
       <div className="uang"><span className="lab">Uang masuk hari ini<span className="m-only">, {hariIni()}</span></span><b className="fig">{rp(total)}</b><span className="lab">{ok.length} transaksi{sales.length - ok.length ? `, ${sales.length - ok.length} dibatalkan` : ''}</span></div>
       <dl>
-        <div><dt>Selisih kas laci</dt><dd className={own.sh.some((x) => x.selisih < 0) ? 'err' : ''}>{own.sh.length ? rp(own.sh.reduce((a, x) => a + x.selisih, 0)) : 'Belum ada'}</dd><dd className="note">{own.sh.length ? `${own.sh.length} shift ditutup, ${beda} ada selisih` : 'Muncul setelah kasir menutup shift'}</dd></div>
-        <div><dt>Laporan pelanggan</dt><dd>{own.rep.length}</dd><dd className="note">{baru ? `${baru} belum diputuskan` : 'Semua sudah diputuskan'}</dd></div>
-        <div><dt>Barang dihapus di kasir</dt><dd>{own.hapus}</dd><dd className="note">{tanpa ? `${tanpa} transaksi tanpa struk` : 'Semua transaksi dicetak struknya'}</dd></div>
+        <div><dt>Selisih uang laci</dt><dd className={own.sh.some((x) => x.selisih < 0) ? 'err' : ''}>{own.sh.length ? rp(own.sh.reduce((a, x) => a + x.selisih, 0)) : 'Belum ada'}</dd><dd className="note">{own.sh.length ? `${own.sh.length} shift ditutup, ${beda} ada selisih` : 'Belum ada shift ditutup'}</dd></div>
+        <div><dt>Laporan pelanggan</dt><dd>{own.rep.length}</dd><dd className="note">{baru ? `${baru} belum ditangani` : 'Semua sudah ditangani'}</dd></div>
+        <div><dt>Barang dihapus di kasir</dt><dd>{own.hapus}</dd><dd className="note">{tanpa ? `${tanpa} transaksi tanpa struk` : 'Semua transaksi ada struknya'}</dd></div>
       </dl>
       {(own.rep.length > 0 || beda > 0) && <button className="go" onClick={() => go('awas')}>Buka pengawasan</button>}
     </div>
@@ -75,26 +75,26 @@ export function Attention({ showUtang = true, children }: { showUtang?: boolean;
       <div className="cols ledger" id="perhatian">
         {children}
         {showUtang && <section className="card">
-          <div className="row"><h3 className="grow">Utang yang harus dibayar minggu ini</h3>{can('payable.pay') && due.length > 0 && <button className="ghost" onClick={() => go('utang')}>Bayar</button>}</div>
-          {!due.length ? <p className="ok-line"><Icon name="cek" size={20} />Tidak ada yang jatuh tempo 7 hari ke depan.</p> : due.map((p) => <div key={p.id} className="watch-row"><span className="grow">{p.supplierNama}<div className="muted small">{rp(p.total - p.terbayar)} · jatuh tempo {tgl(p.jatuhTempo)}</div></span>{dueBadge(p)}</div>)}
+          <div className="row"><h3 className="grow">Utang minggu ini</h3>{can('payable.pay') && due.length > 0 && <button className="ghost" onClick={() => go('utang')}>Bayar</button>}</div>
+          {!due.length ? <p className="ok-line"><Icon name="cek" size={20} />Tidak ada</p> : due.map((p) => <div key={p.id} className="watch-row"><span className="grow">{p.supplierNama}<div className="muted small">{rp(p.total - p.terbayar)}, bayar sebelum {tgl(p.jatuhTempo)}</div></span>{dueBadge(p)}</div>)}
         </section>}
         <section className="card">
-          <div className="row"><h3 className="grow">Stok hampir habis</h3>{can('purchase.create') && <button className="ghost" onClick={() => go('pembelian/saran')}>Lihat saran belanja</button>}</div>
-          {!low.length ? <p className="ok-line"><Icon name="cek" size={20} />Semua stok masih di atas batas minimum.</p> : low.map((p) => <div key={p.id} className="watch-row"><span className="grow">{p.nama}<div className="muted small">Sisa {stockText(cat.stock(p.id), cat.unitsOf(p.id)) || '0'} · batas minimum {p.minStok} pcs</div></span><Badge tone="amber">Hampir habis</Badge></div>)}
+          <div className="row"><h3 className="grow">Stok hampir habis</h3>{can('purchase.create') && <button className="ghost" onClick={() => go('pembelian/saran')}>Pesan barang</button>}</div>
+          {!low.length ? <p className="ok-line"><Icon name="cek" size={20} />Stok aman</p> : low.map((p) => <div key={p.id} className="watch-row"><span className="grow">{p.nama}<div className="muted small">Sisa {stockText(cat.stock(p.id), cat.unitsOf(p.id)) || '0'}</div></span></div>)}
         </section>
         <section className="card">
-          <h3>Obat yang mendekati kedaluwarsa</h3>
-          {!ed.length ? <p className="ok-line"><Icon name="cek" size={20} />Tidak ada yang kedaluwarsa dalam {bc.edBulan} bulan.</p> : ed.slice(0, 8).map(({ p, b, d }) => <div key={b.id} className="watch-row"><span className="grow">{p.nama}
-            <div className="muted small">{stockText(b.qtyPcs, cat.unitsOf(p.id))} ({b.qtyPcs} pcs) · kedaluwarsa {tgl(b.ed)}{b.noBatch ? ` · batch ${b.noBatch}` : ''}{asal[b.id] ? ` · dari ${asal[b.id]}` : ''}</div>
-            <div className="muted small">{d < 0 ? 'Jangan dijual. Pisahkan dari rak, lalu retur ke distributor atau musnahkan sesuai aturan.' : 'Kasir otomatis menjual batch ini lebih dulu.'}</div>
-            {b.rencana === 'retur' ? <div className="small"><Badge tone="blue">Rencana retur ke {asal[b.id] || 'distributor'}</Badge></div> : <div className="wr-act">
-              {d >= 0 && can('promo.manage') && <button onClick={() => go('member/promo')}>Buat promo cepat</button>}
-              {can('purchase.create') && <button onClick={() => setRetur({ p, b })}>Catat rencana retur</button>}
+          <h3>Segera kedaluwarsa</h3>
+          {!ed.length ? <p className="ok-line"><Icon name="cek" size={20} />Tidak ada</p> : ed.slice(0, 8).map(({ p, b, d }) => <div key={b.id} className="watch-row"><span className="grow">{p.nama}
+            <div className="muted small">{stockText(b.qtyPcs, cat.unitsOf(p.id))}, {tgl(b.ed)}{asal[b.id] ? `, dari ${asal[b.id]}` : ''}</div>
+            {d < 0 && <div className="err small">Jangan dijual</div>}
+            {b.rencana === 'retur' ? <div className="small"><Badge tone="blue">Akan dikembalikan ke {asal[b.id] || 'distributor'}</Badge></div> : <div className="wr-act">
+              {d >= 0 && can('promo.manage') && <button onClick={() => go('member/promo')}>Buat promo</button>}
+              {can('purchase.create') && <button onClick={() => setRetur({ p, b })}>Kembalikan ke distributor</button>}
             </div>}</span><Badge tone={d < 0 ? 'red' : d <= 30 ? 'amber' : 'blue'}>{d < 0 ? 'Sudah lewat' : `${d} hari lagi`}</Badge></div>)}
-          {ed.length > 8 && <p className="muted small">dan {ed.length - 8} batch lain</p>}
+          {ed.length > 8 && <p className="muted small">dan {ed.length - 8} lainnya</p>}
         </section>
       </div>
-      {retur && <Confirm title="Catat rencana retur ke distributor?" text={`${retur.p.nama}, batch ${retur.b.noBatch || 'tanpa nomor'}, ${retur.b.qtyPcs} pcs, kedaluwarsa ${tgl(retur.b.ed)}${asal[retur.b.id] ? `, dari ${asal[retur.b.id]}` : ''}. Ini hanya penanda supaya tidak lupa; stok belum dikurangi. Alur retur lengkap ke distributor belum ada di prototype.`} yesLabel="Catat rencana" onNo={() => setRetur(null)} onYes={async () => { const { p, b } = retur; setRetur(null); await put('stockBatches', { ...b, rencana: 'retur' }); await logActivity(actorOf(user), 'Rencana retur ke PBF', `${p.nama} · batch ${b.noBatch || '-'} · ${b.qtyPcs} pcs · ED ${b.ed}`); toast('Rencana retur dicatat'); }} />}
+      {retur && <Confirm title="Kembalikan ke distributor?" text={`${retur.p.nama}, ${retur.b.qtyPcs} pcs, kedaluwarsa ${tgl(retur.b.ed)}. Ini hanya penanda, stok belum berkurang.`} yesLabel="Tandai" onNo={() => setRetur(null)} onYes={async () => { const { p, b } = retur; setRetur(null); await put('stockBatches', { ...b, rencana: 'retur' }); await logActivity(actorOf(user), 'Rencana retur ke PBF', `${p.nama} · batch ${b.noBatch || '-'} · ${b.qtyPcs} pcs · ED ${b.ed}`); toast('Sudah ditandai'); }} />}
   </>;
 }
 
@@ -106,12 +106,12 @@ export function Home() {
   const total = ok.reduce((s, x) => s + x.total, 0), laba = ok.reduce((s, x) => s + x.total - x.modal, 0);
   const sisaUtang = utang.reduce((s, p) => s + p.total - p.terbayar, 0);
   const tiles: [string, string, string, string, boolean][] = [
-    ['kasir', 'kasir', 'Mulai jualan', 'Scan atau cari obat, lalu bayar', can('sale.create')],
-    ['pembelian', 'masuk', 'Barang masuk', 'Catat faktur dari distributor', can('purchase.create')],
-    ['produk', 'barang', 'Cek stok & harga', 'Lihat isi gudang dan harga jual', can('product.manage') || can('price.change')],
-    ['opname', 'hitung', 'Hitung stok', 'Cocokkan stok di rak dengan sistem', can('stock.opname')],
-    ['utang', 'utang', 'Bayar utang', 'Faktur tempo ke distributor', can('payable.pay')],
-    ['laporan', 'laporan', 'Lihat laporan', 'Uang masuk, untung, harta', can('report.view')],
+    ['kasir', 'kasir', 'Mulai jualan', 'Pilih obat, lalu Bayar', can('sale.create')],
+    ['pembelian', 'masuk', 'Barang masuk', 'Saat barang datang', can('purchase.create')],
+    ['produk', 'barang', 'Cek stok & harga', 'Sisa stok dan harga jual', can('product.manage') || can('price.change')],
+    ['opname', 'hitung', 'Hitung stok', 'Cocokkan dengan isi rak', can('stock.opname')],
+    ['utang', 'utang', 'Bayar utang', 'Yang belum lunas', can('payable.pay')],
+    ['laporan', 'laporan', 'Lihat laporan', 'Penjualan dan untung', can('report.view')],
   ];
   return (
     <div className="page">
@@ -124,7 +124,7 @@ export function Home() {
       <h2>Hari ini</h2>
       <div className="today">
         <div><span>Uang masuk dari jualan</span><b className="big-num">{rp(total)}</b><small>{ok.length} transaksi</small></div>
-        <div><span>Perkiraan untung</span><b className="big-num">{rp(laba)}</b><small>uang masuk dikurangi modal barang</small></div>
+        <div><span>Perkiraan untung</span><b className="big-num">{rp(laba)}</b><small>setelah modal barang</small></div>
         <div><span>Utang ke distributor</span><b className="big-num">{rp(sisaUtang)}</b><small>{utang.length} faktur belum lunas</small></div>
       </div>
       <TodayOwner />

@@ -8,7 +8,7 @@ import { promoActive } from '../lib/pricing';
 
 export function Members() {
   const { can, page } = useApp();
-  const tabs = [can('member.manage') && ['member', 'Pelanggan member'], can('member.manage') && ['tipe', 'Jenis member & diskon'], can('promo.manage') && ['promo', 'Promo']].filter(Boolean) as string[][];
+  const tabs = [can('member.manage') && ['member', 'Member'], can('member.manage') && ['tipe', 'Jenis member'], can('promo.manage') && ['promo', 'Promo']].filter(Boolean) as string[][];
   const sub = (page || '').split('/')[1];
   const [tab, setTab] = useState(tabs.some((t) => t[0] === sub) ? sub : tabs[0]?.[0] || 'member');
   return (
@@ -28,7 +28,7 @@ function MemberList() {
   const [ed, setEd] = useState<any>(null);
   const [q, setQ] = useState('');
   const save = async () => {
-    if (!ed.nama?.trim() || !ed.memberTypeId) return toast('Isi nama dan tipe member', 'err');
+    if (!ed.nama?.trim() || !ed.memberTypeId) return toast('Isi nama dan jenis member', 'err');
     const old = ed.id ? await db.members.get(ed.id) : null;
     const r = await put('members', ed);
     const col = changeCollector(actorOf(user));
@@ -59,7 +59,7 @@ function TypeList() {
   const [ed, setEd] = useState<any>(null);
   const save = async () => {
     const pct = Number(ed.diskonPersen);
-    if (!ed.nama?.trim() || !(pct >= 0 && pct <= 100)) return toast('Isi nama dan diskon 0–100%', 'err');
+    if (!ed.nama?.trim() || !(pct >= 0 && pct <= 100)) return toast('Isi nama dan diskon 0 sampai 100', 'err');
     const old = ed.id ? await db.memberTypes.get(ed.id) : null;
     const r = await put('memberTypes', { ...ed, diskonPersen: pct });
     const a = actorOf(user);
@@ -67,15 +67,14 @@ function TypeList() {
     if (old) { await col.log('tipe member', r.id, r.nama, 'nama', old.nama, r.nama); await col.log('tipe member', r.id, r.nama, 'diskon %', old.diskonPersen, r.diskonPersen); await col.log('tipe member', r.id, r.nama, 'aktif', old.aktif ? 'ya' : 'tidak', r.aktif ? 'ya' : 'tidak'); }
     else await col.log('tipe member', r.id, r.nama, 'dibuat', null, `${r.diskonPersen}%`);
     await logActivity(a, old ? 'Ubah tipe member' : 'Tambah tipe member', `${r.nama} ${r.diskonPersen}%`, { perubahan: col.list });
-    toast('Tipe member tersimpan'); setEd(null);
+    toast('Jenis member tersimpan'); setEd(null);
   };
   return (
     <>
-      <p className="page-sub info-src">Atur jenis pelanggan dan besar diskonnya, misalnya Mitra Faskes 10%. Diskon berlaku untuk semua barang, dan setiap perubahan tercatat.</p>
       <div className="row end"><TopButton primary label="Tambah jenis member" short="Jenis" icon="plus" onClick={() => setEd({ nama: '', diskonPersen: 5, aktif: true })} /></div>
       <table><thead><tr><th>Jenis member</th><th className="mv">Diskon</th><th>Jumlah pelanggan</th><th className="nl">Status</th><th></th></tr></thead>
         <tbody>{ts.map((t) => <tr key={t.id}><td>{t.nama}</td><td>{t.diskonPersen}%</td><td>{ms.filter((m) => m.memberTypeId === t.id).length}</td><td>{t.aktif ? <Badge tone="green">Aktif</Badge> : <Badge>Tidak dipakai</Badge>}</td><td><button className="ghost" onClick={() => setEd({ ...t })}>Ubah</button></td></tr>)}</tbody></table>
-      {ed && <Modal title={ed.id ? 'Ubah tipe member' : 'Tambah tipe member'} onClose={() => setEd(null)}>
+      {ed && <Modal title={ed.id ? 'Ubah jenis member' : 'Tambah jenis member'} onClose={() => setEd(null)}>
         <label>Nama jenis member<input value={ed.nama} onChange={(e) => setEd({ ...ed, nama: e.target.value })} autoFocus placeholder="misalnya Mitra Faskes" /></label>
         <label>Diskon (%)<input type="number" min={0} max={100} value={ed.diskonPersen} onChange={(e) => setEd({ ...ed, diskonPersen: e.target.value })} /></label>
         <label className="check"><input type="checkbox" checked={ed.aktif} onChange={(e) => setEd({ ...ed, aktif: e.target.checked })} /> Aktif</label>
@@ -91,8 +90,8 @@ function PromoList() {
   const prods = useLiveQuery(() => db.products.toArray(), []) || [];
   const [ed, setEd] = useState<any>(null);
   const save = async () => {
-    if (!ed.nama?.trim() || !(Number(ed.nilai) > 0)) return toast('Isi nama dan nilai promo', 'err');
-    if (ed.cakupan === 'produk' && !ed.produkIds.length) return toast('Pilih minimal satu produk', 'err');
+    if (!ed.nama?.trim() || !(Number(ed.nilai) > 0)) return toast('Isi nama dan besar promo', 'err');
+    if (ed.cakupan === 'produk' && !ed.produkIds.length) return toast('Pilih barangnya', 'err');
     const old = ed.id ? await db.promos.get(ed.id) : null;
     const r = await put('promos', { ...ed, nilai: Number(ed.nilai) });
     const a = actorOf(user);
@@ -105,12 +104,11 @@ function PromoList() {
   const fresh = () => ({ nama: '', tipe: 'persen', nilai: 10, cakupan: 'semua', produkIds: [], mulai: ymd(Date.now()), selesai: addDays(Date.now(), 30), bolehGabungMember: false, butuhIzin: false, aktif: true });
   return (
     <>
-      <p className="page-sub info-src">Kalau promo boleh digabung, promo dipotong dulu lalu diskon member dihitung dari sisanya. Kalau tidak boleh digabung, yang dipakai potongan yang paling besar. Promo khusus hanya dipakai kalau kasir memilihnya dan disetujui orang yang berhak.</p>
       <div className="row end"><TopButton primary label="Tambah promo" short="Promo" icon="plus" onClick={() => setEd(fresh())} /></div>
       <div className="scroll"><table><thead><tr><th>Promo</th><th className="mv">Besarnya</th><th className="nl">Tanggal berlaku</th><th>Untuk</th><th className="nl">Aturan</th><th></th></tr></thead>
         <tbody>{ps.map((p) => <tr key={p.id}><td>{p.nama} {promoActive(p) ? <Badge tone="green">Aktif</Badge> : <Badge>Tidak aktif</Badge>}</td><td>{p.tipe === 'persen' ? `${p.nilai}%` : rp(p.nilai) + '/satuan'}</td><td>{tgl(p.mulai)} – {tgl(p.selesai)}</td>
-          <td>{p.cakupan === 'semua' ? 'Semua produk' : p.produkIds.map((id: string) => prods.find((x) => x.id === id)?.nama).join(', ')}</td>
-          <td>{p.bolehGabungMember ? <Badge tone="blue">Boleh digabung</Badge> : <Badge>Tidak digabung</Badge>} {p.butuhIzin && <Badge tone="amber">Butuh izin</Badge>}</td>
+          <td>{p.cakupan === 'semua' ? 'Semua barang' : p.produkIds.map((id: string) => prods.find((x) => x.id === id)?.nama).join(', ')}</td>
+          <td>{p.bolehGabungMember ? <Badge tone="blue">Bisa dengan diskon member</Badge> : null} {p.butuhIzin && <Badge tone="amber">Perlu izin</Badge>}</td>
           <td><button className="ghost" onClick={() => setEd({ ...p })}>Ubah</button></td></tr>)}</tbody></table></div>
       {ed && <Modal title={ed.id ? 'Ubah promo' : 'Tambah promo'} onClose={() => setEd(null)} wide>
         <div className="form-grid">
@@ -122,8 +120,8 @@ function PromoList() {
           <label>Berlaku untuk<select value={ed.cakupan} onChange={(e) => setEd({ ...ed, cakupan: e.target.value })}><option value="semua">Semua barang</option><option value="produk">Barang tertentu saja</option></select></label>
         </div>
         {ed.cakupan === 'produk' && <div className="wrap row">{prods.map((p) => <label key={p.id} className="check"><input type="checkbox" checked={ed.produkIds.includes(p.id)} onChange={(e) => setEd({ ...ed, produkIds: e.target.checked ? [...ed.produkIds, p.id] : ed.produkIds.filter((x: string) => x !== p.id) })} /> {p.nama}</label>)}</div>}
-        <label className="check"><input type="checkbox" checked={ed.bolehGabungMember} onChange={(e) => setEd({ ...ed, bolehGabungMember: e.target.checked })} /> Boleh digabung dengan diskon member</label>
-        <label className="check"><input type="checkbox" checked={ed.butuhIzin} onChange={(e) => setEd({ ...ed, butuhIzin: e.target.checked })} /> Promo khusus, kasir harus minta persetujuan</label>
+        <label className="check"><input type="checkbox" checked={ed.bolehGabungMember} onChange={(e) => setEd({ ...ed, bolehGabungMember: e.target.checked })} /> Bisa dipakai bersama diskon member</label>
+        <label className="check"><input type="checkbox" checked={ed.butuhIzin} onChange={(e) => setEd({ ...ed, butuhIzin: e.target.checked })} /> Kasir harus minta izin</label>
         <label className="check"><input type="checkbox" checked={ed.aktif} onChange={(e) => setEd({ ...ed, aktif: e.target.checked })} /> Aktif</label>
         <div className="row end"><button className="ghost" onClick={() => setEd(null)}>Batal</button><button className="primary" onClick={save}>Simpan</button></div>
       </Modal>}

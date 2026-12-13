@@ -16,8 +16,7 @@ export function Changes() {
   const rows = all.filter((c) => (!ent || c.entitas === ent) && (!q || (c.label + c.field).toLowerCase().includes(q.toLowerCase())));
   return (
     <div className="page">
-      <div className="page-h"><h1>Riwayat perubahan</h1></div>
-      <p className="page-sub info-src">Setiap perubahan harga, data barang, resep racikan, diskon member dan promo tercatat di sini: sebelumnya apa, diubah jadi apa, oleh siapa, kapan.</p>
+      <div className="page-h"><h1>Perubahan harga &amp; data</h1></div>
       <div className="row wrap"><select value={ent} onChange={(e) => setEnt(e.target.value)}><option value="">Semua jenis</option>{ents.map((e) => <option key={e}>{e}</option>)}</select><input className="search grow" placeholder="Cari nama barang" value={q} onChange={(e) => setQ(e.target.value)} /></div>
       {!rows.length ? <Empty title="Belum ada perubahan">Perubahan harga atau data barang akan muncul di sini.</Empty> : <div className="scroll"><table>
         <thead><tr><th className="nl">Waktu</th><th className="hm">Jenis</th><th className="ti">Barang / data</th><th className="nl">Yang diubah</th><th>Sebelumnya</th><th className="mv">Menjadi</th><th>Oleh</th></tr></thead>
@@ -50,6 +49,10 @@ function rangeFrom(r: string) {
 /** Aktivitas yang biasanya dilihat pemilik saat memeriksa satu akun. */
 const KEY_ACTS = ['Masuk', 'Penjualan', 'Hapus barang di belanjaan', 'Cek harga', 'Void transaksi', 'Retur penjualan', 'Transaksi tanpa struk', 'Ubah harga jual', 'Persetujuan'];
 
+/** Nama aktivitas yang tersimpan ditulis ulang dengan kata sehari-hari saat ditampilkan. */
+const AKSI: Record<string, string> = { 'Void transaksi': 'Batalkan transaksi', 'Retur penjualan': 'Barang dikembalikan', 'Stock opname': 'Hitung stok', 'Input faktur PBF': 'Terima barang', 'Input faktur PBF (nomor ganda)': 'Terima barang (faktur ganda)', 'Bayar utang PBF': 'Bayar utang distributor', 'Void produksi racikan': 'Batalkan racikan', 'Produksi racikan': 'Buat racikan', 'Rencana retur ke PBF': 'Kembalikan ke distributor', 'Cocokkan QRIS/EDC': 'Cocokkan dengan bank', 'Cetak struk (browser)': 'Cetak struk', 'Hitung kilat laporan pelanggan': 'Hitung stok dari laporan' };
+const aksiTeks = (a: string) => AKSI[a] || a;
+
 export function Activity() {
   const { page } = useApp();
   const preUser = page?.split('/')[1] || '';
@@ -69,8 +72,7 @@ export function Activity() {
   const who = users.find((x) => x.id === u);
   return (
     <div className="page">
-      <div className="page-h"><h1>Catatan aktivitas</h1></div>
-      <p className="page-sub info-src">Siapa melakukan apa, kapan, dari perangkat mana, dan apa yang berubah (sebelum dan sesudah). Catatan hanya bisa bertambah, tidak bisa diubah atau dihapus.</p>
+      <div className="page-h"><h1>Aktivitas karyawan</h1></div>
       <Tabs items={[['akun', 'Per akun'], ['semua', 'Semua catatan']]} value={tab} onChange={setTab} />
       {tab === 'akun' ? <>
         <div className="range-bar"><Period items={RANGES} value={range} onChange={setRange} /></div>
@@ -80,25 +82,25 @@ export function Activity() {
           const last = all.find((a) => a.userId === x.id);
           return <section key={x.id} className="card acc">
             <div className="row"><b className="grow">{x.nama}</b><span className="muted small">{mine.length} catatan</span></div>
-            <p className="muted small">{last ? `Terakhir: ${last.aksi}, ${jam(last.createdAt)}${last.deviceId ? ` · perangkat ${last.deviceId}` : ''}` : 'Belum ada aktivitas'}</p>
-            <dl className="acc-kv">{KEY_ACTS.map((k) => { const n = cnt(k); return n ? <React.Fragment key={k}><dt>{k}</dt><dd>{n}</dd></React.Fragment> : null; })}</dl>
-            {!KEY_ACTS.some((k) => cnt(k)) && <p className="muted small">Tidak ada aktivitas utama di rentang ini.</p>}
+            <p className="muted small">{last ? `Terakhir: ${aksiTeks(last.aksi)}, ${jam(last.createdAt)}` : 'Belum ada aktivitas'}</p>
+            <dl className="acc-kv">{KEY_ACTS.map((k) => { const n = cnt(k); return n ? <React.Fragment key={k}><dt>{aksiTeks(k)}</dt><dd>{n}</dd></React.Fragment> : null; })}</dl>
+            {!KEY_ACTS.some((k) => cnt(k)) && <p className="muted small">Belum ada aktivitas.</p>}
             <button className="ghost" onClick={() => { setU(x.id); setD(''); setAksi(''); setQ(''); setTab('semua'); }}>Lihat semua catatan {x.nama.split(' ')[0]}</button>
           </section>;
         })}</div>
       </> : <>
         <div className="row wrap filters">
           <select value={u} onChange={(e) => setU(e.target.value)}><option value="">Semua akun</option>{users.map((x) => <option key={x.id} value={x.id}>{x.nama}</option>)}</select>
-          <select value={aksi} onChange={(e) => setAksi(e.target.value)}><option value="">Semua aktivitas</option>{acts.map((x) => <option key={x}>{x}</option>)}</select>
+          <select value={aksi} onChange={(e) => setAksi(e.target.value)}><option value="">Semua aktivitas</option>{acts.map((x) => <option key={x} value={x}>{aksiTeks(x)}</option>)}</select>
           <input type="date" value={d} onChange={(e) => setD(e.target.value)} />
           <input className="search grow" placeholder="Cari nama barang, nomor struk, alasan" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
-        {who && <p className="hint">Menampilkan catatan {who.nama}. <button className="link" onClick={() => setU('')}>Tampilkan semua akun</button></p>}
-        {!rows.length ? <Empty title="Tidak ada aktivitas">Coba ganti tanggal, jenis aktivitas atau nama akun.</Empty> : <div className="scroll"><table className="log-tbl">
+        {who && <p>{who.nama} <button className="link" onClick={() => setU('')}>Tampilkan semua akun</button></p>}
+        {!rows.length ? <Empty title="Tidak ada aktivitas" /> : <div className="scroll"><table className="log-tbl">
           <thead><tr><th className="nl">Waktu</th><th className="nl">Akun</th><th className="ti">Aktivitas</th><th className="nl">Keterangan</th><th>Perangkat</th></tr></thead>
-          <tbody>{rows.slice(0, 300).map((a) => <tr key={a.id}><td>{jam(a.createdAt)}</td><td>{a.userNama}{a.disetujuiNama ? <div className="muted small">disetujui {a.disetujuiNama}</div> : null}</td><td>{a.aksi}</td><td className="small">{a.detail}<ChangeList list={a.perubahan} /></td><td className="muted small">{a.deviceId || '–'}</td></tr>)}</tbody>
+          <tbody>{rows.slice(0, 300).map((a) => <tr key={a.id}><td>{jam(a.createdAt)}</td><td>{a.userNama}{a.disetujuiNama ? <div className="muted small">disetujui {a.disetujuiNama}</div> : null}</td><td>{aksiTeks(a.aksi)}</td><td className="small">{a.detail}<ChangeList list={a.perubahan} /></td><td className="muted small">{a.deviceId || '–'}</td></tr>)}</tbody>
         </table></div>}
-        {rows.length > 300 && <p className="muted small">Hanya 300 catatan terbaru yang ditampilkan. Persempit dengan tanggal atau jenis aktivitas.</p>}
+        {rows.length > 300 && <p className="muted small">Menampilkan 300 terbaru.</p>}
       </>}
     </div>
   );

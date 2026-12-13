@@ -34,12 +34,11 @@ export function Users() {
   return (
     <div className="page">
       <div className="page-h"><h1>Karyawan &amp; izin</h1><div className="row">{user.isOwner && <More items={[{ label: 'Serahkan kepemilikan', onClick: () => setHandover(true) }]} />}<TopButton primary label="Tambah akun" short="Akun" icon="plus" onClick={() => setEd({ nama: '', pin: '', roles: ['kasir'], extraPerms: [], revokedPerms: [], isOwner: false, aktif: true })} /></div></div>
-      <p className="page-sub info-src">Setiap karyawan masuk dengan PIN sendiri. Satu orang boleh punya beberapa peran (misalnya kasir sekaligus apoteker), dan izinnya bisa ditambah atau dikurangi per orang. Pemilik hanya satu dan boleh melakukan semuanya.</p>
       <div className="scroll"><table>
         <thead><tr><th>Nama</th><th className="nl">Peran</th><th className="nl">Izin khusus</th><th className="mv">Status</th><th></th></tr></thead>
         <tbody>{users.map((u) => <tr key={u.id}>
           <td>{u.nama}</td>
-          <td>{u.isOwner ? <Badge tone="blue">Owner</Badge> : u.roles.map((r: string) => <Badge key={r}>{roles.find((x) => x.kode === r)?.nama || r}</Badge>)}</td>
+          <td>{u.isOwner ? <Badge tone="blue">Pemilik</Badge> : u.roles.map((r: string) => <Badge key={r}>{roles.find((x) => x.kode === r)?.nama || r}</Badge>)}</td>
           <td className="small">{u.extraPerms.map((p: string) => <div key={p}>+ {permName(p)}</div>)}{u.revokedPerms.map((p: string) => <div key={p} className="err">− {permName(p)}</div>)}</td>
           <td>{u.aktif ? <Badge tone="green">Aktif</Badge> : <Badge>Nonaktif</Badge>}</td>
           <td><RowActions title={u.nama} items={[...(!u.isOwner ? [{ label: 'Ubah', onClick: () => setEd(JSON.parse(JSON.stringify(u))) }] : []), ...(can('log.view') ? [{ label: 'Aktivitas', onClick: () => go('log/' + u.id) }] : [])]} /></td>
@@ -72,7 +71,7 @@ function EditUser({ ed, setEd, roles, onSave }: any) {
         <label>PIN (4 angka)<input value={ed.pin} inputMode="numeric" maxLength={4} onChange={(e) => setEd({ ...ed, pin: e.target.value.replace(/\D/g, '') })} /></label>
       </div>
       <div className="row wrap"><b>Peran:</b>{roles.map((r: any) => <label key={r.id} className="check"><input type="checkbox" checked={ed.roles.includes(r.kode)} onChange={(e) => toggleRole(r.kode, e.target.checked)} /> {r.nama}</label>)}</div>
-      <p className="muted small">Centang izin yang boleh dilakukan orang ini. Yang berbeda dari bawaan perannya ditandai biru.</p>
+      <p className="muted small">Centang yang boleh dilakukan.</p>
       <div className="perm-grid">{PERMS.map((p) => {
         const on = eff.has(p.kode), changed = on !== base.has(p.kode);
         return <label key={p.kode} className={'check' + (changed ? ' changed' : '')}><input type="checkbox" checked={on} onChange={() => toggle(p.kode)} /> {p.nama}{changed && <Badge tone={on ? 'blue' : 'red'}>{on ? 'tambahan' : 'dicabut'}</Badge>}</label>;
@@ -97,12 +96,12 @@ function Handover({ users, onClose }: { users: any[]; onClose: () => void }) {
       const c = await logChange(actorOf(user), 'akun', target.id, target.nama, 'owner', me.nama, target.nama);
       await logActivity(actorOf(user), 'Serahkan kepemilikan', `${me.nama} → ${target.nama}`, { perubahan: c ? [c] : [] });
     });
-    toast(`Owner sekarang ${target.nama}. Silakan masuk lagi.`);
+    toast(`Pemilik sekarang ${target.nama}`);
     logout();
   };
   return (
     <Modal title="Serahkan kepemilikan" onClose={onClose}>
-      <p>Hanya ada satu owner. Setelah diserahkan, akun Anda menjadi Apoteker dan owner baru memegang semua izin.</p>
+      <p>Akun Anda akan menjadi Apoteker.</p>
       <label>Pemilik baru<select value={to} onChange={(e) => setTo(e.target.value)}>{users.map((u) => <option key={u.id} value={u.id}>{u.nama}</option>)}</select></label>
       <label>PIN pemilik sekarang<input type="password" inputMode="numeric" value={pin} onChange={(e) => setPin(e.target.value)} /></label>
       <div className="row end"><button className="ghost" onClick={onClose}>Batal</button><button className="danger" disabled={!to || pin.length < 4} onClick={go}>Serahkan</button></div>

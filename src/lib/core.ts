@@ -441,3 +441,13 @@ export async function newBarcode() {
     if (!(await db.productUnits.where('barcode').equals(code).count())) return code;
   }
 }
+
+// ---------- Pengaturan ----------
+/** Simpan sebagian pengaturan di atas data terbaru, supaya bagian lain tidak ikut berubah. */
+export async function saveSettings(patch: Record<string, any>, actor: Actor, bagian: string, label: Record<string, string>) {
+  const old = await db.settings.get('main');
+  const baru = { ...(old || {}), ...patch, id: 'main' };
+  await put('settings', baru);
+  const nested = Object.keys(patch).length === 1 && typeof Object.values(patch)[0] === 'object' ? Object.keys(patch)[0] : null;
+  await logActivity(actor, 'Ubah pengaturan', bagian, { perubahan: nested ? diff((old as any)?.[nested], patch[nested], label) : diff(old || {}, baru, label) });
+}

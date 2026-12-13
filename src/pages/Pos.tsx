@@ -1,13 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, put } from '../db';
-import { useApp, actorOf, Modal, MoneyInput, Badge, Icon, Hint, Gol, TopButton } from '../ui';
-import { rp, num, ymd, tgl } from '../lib/fmt';
+import { useApp, actorOf, Modal, MoneyInput, Badge, Icon, Gol, TopButton, More, useMobile } from '../ui';
+import { rp, num, ymd, tgl, daysUntil } from '../lib/fmt';
 import { priceCart, promoActive, type CartLine } from '../lib/pricing';
 import { createSale, METODE, logActivity } from '../lib/core';
-import { currentShift, openShift, closeShift } from '../lib/fraud';
+import { currentShift, ensureShift, setOpeningCash, closeShift } from '../lib/fraud';
 import { jam } from '../lib/fmt';
-import { ReceiptModal } from './Receipt';
+import { ReceiptModal, usePrinter } from './Receipt';
 
 export function useCatalog() {
   const products = useLiveQuery(() => db.products.filter((p) => p.aktif).toArray(), []) || [];
@@ -41,26 +41,31 @@ export function stockText(pcs: number, us: any[]) {
 export function Pos() {
   const { user } = useApp();
   const shift = useLiveQuery(async () => (await currentShift(user.id)) || null, [user.id]);
-  if (shift === undefined) return <p className="pad">Sebentar…</p>;
-  if (!shift) return <ShiftOpen />;
-  return <PosMain shift={shift} />;
+  // Sesudah tutup shift, pengingat uang awal baru muncul lagi saat mulai jualan berikutnya.
+  const sudahTutup = useLiveQuery(() => db.shifts.where('kasirId').equals(user.id).filter((s) => s.status === 'tutup' && ymd(s.tutupAt) === ymd(Date.now())).count(), [user.id]);
+  return <PosMain shift={shift} ingatkan={shift ? shift.modalAwal === null : shift === null && sudahTutup === 0} />;
 }
 
-/** Sebelum jualan, kasir membuka shift dengan menghitung uang di laci. */
-function ShiftOpen() {
+/** Isian uang laci: kosong berarti belum diisi, 0 berarti lacinya memang kosong. */
+function CashInput({ value, onChange, autoFocus }: { value: number | null; onChange: (n: number | null) => void; autoFocus?: boolean }) {
+  return <input inputMode="numeric" autoFocus={autoFocus} placeholder="Rp" value={value === null ? '' : value.toLocaleString('id-ID')} onChange={(e) => { const t = e.target.value.replace(/\D/g, ''); onChange(t === '' ? null : Number(t)); }} />;
+}
+
+function OpeningCash({ onClose }: { onClose: () => void }) {
   const { user, toast } = useApp();
-  const [m, setM] = useState(0);
+  const [m, setM] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault(); if (m === null) return; setBusy(true);
+    try { await setOpeningCash(actorOf(user), m); toast('Uang awal laci tersimpan'); onClose(); } catch (er: any) { toast(er.message, 'err'); setBusy(false); }
+  };
   return (
-    <div className="page narrow">
-      <section className="card stack-f shift-open">
-        <h2>Buka shift dulu</h2>
-        <p>Hitung uang tunai yang ada di laci sekarang, lalu tulis jumlahnya. Ini jadi modal awal shift {user.nama}.</p>
-        <label>Uang di laci saat mulai (Rp)<MoneyInput autoFocus value={m} onChange={setM} placeholder="0" /></label>
-        <div className="row end"><button className="primary grow" disabled={busy} onClick={async () => { setBusy(true); await openShift(actorOf(user), m); toast('Shift dibuka. Selamat bekerja.'); }}>Mulai jualan</button></div>
-        <p className="muted small">Saat selesai, tekan Tutup shift lalu hitung lagi uang di laci. Angka dari sistem tidak ditampilkan ke kasir; selisihnya hanya dilihat pemilik.</p>
-      </section>
-    </div>
+    <Modal title="Uang awal laci" onClose={onClose}>
+      <form onSubmit={save}>
+        <label>Uang di laci sebelum mulai jualan<CashInput autoFocus value={m} onChange={setM} /></label>
+        <div className="row end"><button type="button" className="ghost" onClick={onClose}>Nanti</button><button className="primary" disabled={m === null || busy}>Simpan</button></div>
+      </form>
+    </Modal>
   );
 }
 
@@ -74,28 +79,33 @@ function RemoveDialog({ r, cart, onOk, onClose }: { r: Removal; cart: CartLine[]
   const what = r.kind === 'kosong' ? `Semua ${cart.length} barang di belanjaan akan dihapus.` : r.kind === 'hapus' ? `${l?.nama} (${l?.qty} ${l?.unitNama}) dihapus dari belanjaan.` : `${l?.nama} dikurangi dari ${l?.qty} jadi ${r.toQty} ${l?.unitNama}.`;
   return (
     <Modal title={title} onClose={onClose}>
-      <p>{what}</p>
-      <p className="muted small">Cukup pilih atau tulis alasannya. Barang, jumlah, alasan, nama kasir, jam dan perangkat tercatat di Catatan aktivitas.</p>
-      <p className="small" style={{ margin: '8px 0 4px' }}>Alasannya?</p>
-      <div className="chips">{ALASAN.map((x) => <button key={x} className={a === x ? 'primary' : ''} onClick={() => setA(x)}>{x}</button>)}</div>
-      <label>Atau tulis alasan lain<input value={ALASAN.includes(a) ? '' : a} onChange={(e) => setA(e.target.value)} /></label>
-      <div className="row end"><button className="ghost" onClick={onClose}>Batal</button><button className="primary" disabled={!a.trim()} onClick={() => onOk(a.trim())}>Lanjut</button></div>
+      <p>{what} Kenapa?</p>
+      <div className="chips">{ALASAN.map((x) => <button key={x} onClick={() => onOk(x)}>{x}</button>)}</div>
+      <form className="row" onSubmit={(e) => { e.preventDefault(); a.trim() && onOk(a.trim()); }}><input className="grow" placeholder="Alasan lain" aria-label="Alasan lain" value={a} onChange={(e) => setA(e.target.value)} /><button disabled={!a.trim()}>Pakai</button></form>
     </Modal>
   );
 }
 
 function CloseShift({ shift, onClose }: { shift: any; onClose: () => void }) {
   const { user, toast } = useApp();
-  const [m, setM] = useState(0);
-  const [typed, setTyped] = useState(false);
+  const butuhAwal = shift.modalAwal === null;
+  const [awal, setAwal] = useState<number | null>(null);
+  const [m, setM] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault(); if (m === null || (butuhAwal && awal === null)) return; setBusy(true);
+    try {
+      if (butuhAwal) await setOpeningCash(actorOf(user), awal!);
+      await closeShift(shift, m, actorOf(user)); toast('Shift ditutup'); onClose();
+    } catch (er: any) { toast(er.message, 'err'); setBusy(false); }
+  };
   return (
     <Modal title="Tutup shift" onClose={onClose}>
-      <p>Hitung semua uang tunai di laci, lalu tulis jumlahnya. Shift dimulai {jam(shift.mulaiAt)}.</p>
-      <p className="muted small">Angka dari sistem sengaja tidak ditampilkan. Hasil hitung dan selisihnya hanya dilihat pemilik.</p>
-      <label>Uang di laci sekarang (Rp)<MoneyInput autoFocus value={m} onChange={(n) => { setM(n); setTyped(true); }} placeholder="0" /></label>
-      <div className="row end"><button className="ghost" onClick={onClose}>Batal</button>
-        <button className="primary" disabled={!typed || busy} onClick={async () => { setBusy(true); await closeShift(shift, m, actorOf(user)); toast('Shift ditutup. Hasil hitung sudah dicatat.'); onClose(); }}>Simpan hasil hitung</button></div>
+      <form className="stack-f" onSubmit={save}>
+        {butuhAwal && <label>Uang di laci sebelum mulai jualan<CashInput autoFocus value={awal} onChange={setAwal} /></label>}
+        <label>Uang di laci sekarang<CashInput autoFocus={!butuhAwal} value={m} onChange={setM} /></label>
+        <div className="row end"><button type="button" className="ghost" onClick={onClose}>Batal</button><button className="primary" disabled={busy || m === null || (butuhAwal && awal === null)}>Tutup shift</button></div>
+      </form>
     </Modal>
   );
 }
@@ -108,7 +118,7 @@ function QtyInput({ value, onCommit }: { value: number; onCommit: (n: number) =>
   return <input inputMode="numeric" value={t} onChange={(e) => setT(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} aria-label="Jumlah" />;
 }
 
-function PosMain({ shift }: { shift: any }) {
+function PosMain({ shift, ingatkan }: { shift: any; ingatkan: boolean }) {
   const { user, can, approve, toast } = useApp();
   const cat = useCatalog();
   const promos = useLiveQuery(() => db.promos.toArray(), []) || [];
@@ -129,6 +139,8 @@ function PosMain({ shift }: { shift: any }) {
   const [showCart, setShowCart] = useState(false);
   const [removal, setRemoval] = useState<Removal | null>(null);
   const [closing, setClosing] = useState(false);
+  const [opening, setOpening] = useState(false);
+  const m = useMobile();
   const inp = useRef<HTMLInputElement>(null);
 
   const member = members.find((m) => m.id === memberId);
@@ -150,7 +162,7 @@ function PosMain({ shift }: { shift: any }) {
     const p = cat.products.find((x) => x.id === u.productId);
     if (!p) return;
     const inCartPcs = cart.filter((l) => l.productId === p.id).reduce((s, l) => s + l.qty * l.isiPcs, 0);
-    if (inCartPcs + u.isiPcs > cat.stock(p.id)) { toast(`Stok ${p.nama} tidak cukup`, 'err'); return; }
+    if (inCartPcs + u.isiPcs > cat.stock(p.id)) { toast(`Stok ${p.nama} habis`, 'err'); return; }
     setCart((c) => {
       const i = c.findIndex((l) => l.key === u.id);
       if (i >= 0) return c.map((l, j) => (j === i ? { ...l, qty: l.qty + 1 } : l));
@@ -161,7 +173,7 @@ function PosMain({ shift }: { shift: any }) {
     const l = cart.find((x) => x.key === key)!;
     if (qty < l.qty) { setRemoval({ kind: qty <= 0 ? 'hapus' : 'kurang', key, toQty: Math.max(0, qty) }); return; }
     const other = cart.filter((x) => x.productId === l.productId && x.key !== key).reduce((s, x) => s + x.qty * x.isiPcs, 0);
-    if (qty * l.isiPcs + other > cat.stock(l.productId)) { toast('Stok tidak cukup', 'err'); return; }
+    if (qty * l.isiPcs + other > cat.stock(l.productId)) { toast(`Stok ${l.nama} tidak cukup`, 'err'); return; }
     setCart((c) => (qty <= 0 ? c.filter((x) => x.key !== key) : c.map((x) => (x.key === key ? { ...x, qty } : x))));
   };
   const doRemoval = async (r: Removal, alasan: string) => {
@@ -188,7 +200,7 @@ function PosMain({ shift }: { shift: any }) {
   const openPay = async () => {
     if (!cart.length) return;
     if (belowCost.length) {
-      const a = await approve('sale.discount', `Harga akhir ${belowCost.map((l) => l.nama).join(', ')} di bawah modal`);
+      const a = await approve('sale.discount', `Jual ${belowCost.map((l) => l.nama).join(', ')} di bawah modal`);
       if (!a) return;
       setApprover(a);
     }
@@ -200,15 +212,16 @@ function PosMain({ shift }: { shift: any }) {
   return (
     <div className="pos">
       <section className="pos-l">
-        <div className="shift-bar"><span className="small muted">Shift {user.nama} sejak {jam(shift.mulaiAt)}</span><TopButton label="Tutup shift" short="Tutup shift" onClick={() => (cart.length ? toast('Selesaikan atau kosongkan belanjaan dulu sebelum tutup shift', 'err') : setClosing(true))} /></div>
+        {shift && <div className="shift-bar"><span className="small muted">Mulai {jam(shift.mulaiAt)}</span><TopButton label="Tutup shift" short="Tutup shift" onClick={() => (cart.length ? toast('Selesaikan belanjaan dulu', 'err') : setClosing(true))} /></div>}
+        {m && <More items={[{ label: 'Cek harga', onClick: () => setCheck({}) }]} />}
+        {ingatkan && <button className="cash-note" onClick={() => setOpening(true)}><span>Uang awal laci belum diisi</span><b>Isi</b></button>}
         <div className="searchbar">
           <input ref={inp} className="search" placeholder="Scan atau ketik nama obat" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && onEnter()} aria-label="Cari obat" />
-          <button onClick={() => setCam(true)} title="Scan barcode pakai kamera HP" aria-label="Scan pakai kamera"><Icon name="scan" /><span>Kamera</span></button>
-          <button className={check ? 'primary' : ''} onClick={() => setCheck(check ? null : {})} title="Lihat harga tanpa memasukkan ke belanjaan" aria-label="Cek harga"><Icon name="tag" /><span>Cek harga</span></button>
+          <button onClick={() => setCam(true)} aria-label="Scan pakai kamera"><Icon name="scan" /><span>Kamera</span></button>
+          {!m && <button className={check ? 'primary' : ''} onClick={() => setCheck(check ? null : {})}><Icon name="tag" /><span>Cek harga</span></button>}
         </div>
-        {check ? <Hint show>Mode cek harga sedang aktif. Scan atau ketuk obat untuk melihat harganya. Barang tidak masuk ke belanjaan. Ketuk "Cek harga" lagi untuk kembali jualan.</Hint>
-          : !cart.length && !q && <Hint show>Ketuk harga di kotak obat (strip, box, atau pcs) untuk memasukkannya ke belanjaan. Bisa juga scan barcode atau ketik nama obat.</Hint>}
-        {q && !results.length && <p className="empty"><b>Obat "{q}" tidak ditemukan</b>Coba ketik sebagian nama saja, misalnya "para" untuk Paracetamol.</p>}
+        {check && <div className="cash-note as-bar"><span>Cek harga: pilih obatnya</span><button onClick={() => setCheck(null)}>Selesai</button></div>}
+        {q && !results.length && <p className="empty"><b>"{q}" tidak ditemukan</b></p>}
         <div className="grid">
           {results.map((p) => {
             const us = cat.unitsOf(p.id);
@@ -217,13 +230,12 @@ function PosMain({ shift }: { shift: any }) {
             return (
               <div key={p.id} className={'card prod' + (st <= 0 ? ' out' : '')}>
                 <div className="prod-h"><b>{p.nama}</b><Gol g={p.golongan} /></div>
-                <div className="prod-m">{st > 0 ? <><span>Sisa {stockText(st, us)}</span>{ed && <span>ED {tgl(ed)}</span>}</> : <span>Stok habis</span>}{p.tipe === 'racikan' && <span>Racikan</span>}</div>
+                <div className="prod-m">{st > 0 ? <><span>Sisa {stockText(st, us)}</span>{ed && daysUntil(ed) <= 90 && <span className="warn-c">Kedaluwarsa {tgl(ed)}</span>}</> : <span>Stok habis</span>}{p.tipe === 'racikan' && <span>Racikan</span>}</div>
                 <div className="units">
-                  {us.map((u) => (
-                    <button key={u.id} disabled={!check && st < u.isiPcs} onClick={() => (check ? setCheck(u) : add(u))}>
-                      <span>{u.nama}</span><b>{rp(u.hargaJual)}</b>
-                    </button>
-                  ))}
+                  {us.map((u) => { const n = cart.find((l) => l.key === u.id)?.qty; return (
+                    <button key={u.id} className={n ? 'in' : ''} disabled={!check && st < u.isiPcs} onClick={() => (check ? setCheck(u) : add(u))} aria-label={`${check ? 'Cek harga' : 'Tambah'} 1 ${u.nama} ${p.nama}, ${rp(u.hargaJual)}${n ? `, sudah ${n}` : ''}`}>
+                      <span>{u.nama}</span><b>{rp(u.hargaJual)}</b>{!check && <i className="add" aria-hidden="true">{n || <Icon name="plus" size={14} />}</i>}
+                    </button>); })}
                 </div>
               </div>
             );
@@ -234,12 +246,12 @@ function PosMain({ shift }: { shift: any }) {
       <section className={'pos-r' + (showCart ? ' open' : '')}>
         <div className="slip">
         <div className="cart-h" onClick={() => setShowCart((v) => !v)}>
-          <div><b>Belanjaan</b><div className="muted small">{cart.length ? `${cart.reduce((a, l) => a + l.qty, 0)} barang` : 'masih kosong'}</div></div>
+          <div><b>Belanjaan</b><div className="muted small">{cart.length ? `${cart.reduce((a, l) => a + l.qty, 0)} barang` : 'Kosong'}</div></div>
           <b className="peek">{rp(total)}</b>
           {!showCart && cart.length > 0 ? <button className="primary peek peek-pay" onClick={(e) => { e.stopPropagation(); openPay(); }}>Bayar</button> : <span className="peek small muted">{showCart ? 'Tutup' : 'Lihat'}</span>}
         </div>
         <div className="cart-list">
-          {!cart.length && <div className="empty"><b>Belum ada barang</b><span>Barang yang dipilih akan muncul di sini, seperti di struk.</span></div>}
+          {!cart.length && <div className="empty"><b>Pilih obat dulu</b></div>}
           {priced.lines.map((l) => (
             <div key={l.key} className="line">
               <div className="line-t"><b>{l.nama}</b><small className="muted">{rp(l.hargaSatuan)} / {l.unitNama}</small></div>
@@ -255,7 +267,7 @@ function PosMain({ shift }: { shift: any }) {
         </div>
         <div className="cart-f">
           <div className="cart-opts">
-            <button className={member ? 'on' : ''} onClick={() => (member ? setMemberId(null) : setMemberPick(true))} title={member ? 'Ketuk untuk melepas member' : 'Pilih pelanggan member'}>{member ? `${member.nama}, ${mtype?.diskonPersen}% (lepas)` : 'Pelanggan member?'}</button>
+            <button className={member ? 'on' : ''} onClick={() => (member ? setMemberId(null) : setMemberPick(true))} >{member ? <>{member.nama}, {mtype?.diskonPersen}% <Icon name="silang" size={16} /></> : 'Pilih member'}</button>
             <button className={manualPromo || diskonManual ? 'on' : ''} onClick={() => setDiscDlg(true)}>{manualPromo || diskonManual ? 'Diskon dipakai' : 'Beri diskon'}</button>
           </div>
           <dl className="sum">
@@ -265,7 +277,7 @@ function PosMain({ shift }: { shift: any }) {
             {diskonManual > 0 && <><dt>Diskon tambahan</dt><dd>−{rp(diskonManual)}</dd></>}
             <dt className="tot">Total bayar</dt><dd className="tot">{rp(total)}</dd>
           </dl>
-          {belowCost.length > 0 && <p className="warn">Setelah diskon, harga {belowCost.map((l) => l.nama).join(', ')} jadi di bawah modal. Saat bayar akan diminta persetujuan apoteker atau pemilik.</p>}
+          {belowCost.length > 0 && <p className="warn">Harga {belowCost.map((l) => l.nama).join(', ')} di bawah modal, perlu izin.</p>}
           <div className="row">
             <button className="ghost" onClick={() => setRemoval({ kind: 'kosong' })} disabled={!cart.length}>Kosongkan</button>
             <button className="primary grow pay-btn" onClick={openPay} disabled={!cart.length}>Bayar {rp(total)}</button>
@@ -278,20 +290,22 @@ function PosMain({ shift }: { shift: any }) {
       {discDlg && <DiscountDialog promos={promos.filter((p) => p.butuhIzin && promoActive(p))} current={{ manualPromo, diskonManual }} max={priced.net}
         onClose={() => setDiscDlg(false)}
         onApply={async (pid, d) => {
-          if (pid || d) { const a = can('sale.discount') ? user : await approve('sale.discount', 'Diskon manual / promo khusus'); if (!a) return; setApprover(a); }
+          if (pid || d) { const a = can('sale.discount') ? user : await approve('sale.discount', 'Beri diskon'); if (!a) return; setApprover(a); }
           setManualPromo(pid); setDiskonManual(d); setDiscDlg(false);
         }} />}
       {pay && <PayDialog total={total} onClose={() => setPay(false)} onPay={async (metode, dibayar, ref) => {
         try {
-          const sale = await createSale({ items: priced.lines, memberId, memberNama: member?.nama, memberTypeNama: mtype?.nama, diskonManual, metodeBayar: metode, dibayar, refBayar: ref, actor: actorOf(user), approvedBy: approver && approver.id !== user.id ? actorOf(approver) : null, shiftId: shift.id });
+          const sh = await ensureShift(actorOf(user));
+          const sale = await createSale({ items: priced.lines, memberId, memberNama: member?.nama, memberTypeNama: mtype?.nama, diskonManual, metodeBayar: metode, dibayar, refBayar: ref, actor: actorOf(user), approvedBy: approver && approver.id !== user.id ? actorOf(approver) : null, shiftId: sh.id });
           reset(); setDone(sale);
         } catch (e: any) { toast(e.message, 'err'); }
       }} />}
       {done && <ReceiptModal sale={done} auto onClose={() => { setDone(null); inp.current?.focus(); }} />}
-      {cam && <CameraScan onCode={(c) => { setCam(false); if (!scan(c)) toast(`Barcode ${c} tidak dikenal`, 'err'); }} onClose={() => setCam(false)} />}
+      {cam && <CameraScan onCode={(c) => { setCam(false); if (!scan(c)) toast('Barcode tidak dikenal', 'err'); }} onClose={() => setCam(false)} />}
       {check && check.id && <PriceCheck unit={check} cat={cat} promos={promos} mtypes={mtypes} onClose={() => setCheck({})} onAdd={(u: any) => { setCheck(null); add(u); }} />}
       {removal && <RemoveDialog r={removal} cart={cart} onClose={() => setRemoval(null)} onOk={(a) => doRemoval(removal, a)} />}
-      {closing && <CloseShift shift={shift} onClose={() => setClosing(false)} />}
+      {opening && <OpeningCash onClose={() => setOpening(false)} />}
+      {closing && shift && <CloseShift shift={shift} onClose={() => setClosing(false)} />}
     </div>
   );
 }
@@ -300,12 +314,13 @@ function MemberPicker({ members, mtypes, onPick, onClose }: any) {
   const [s, setS] = useState('');
   const list = members.filter((m: any) => (m.nama + ' ' + (m.telepon || '')).toLowerCase().includes(s.toLowerCase()));
   return (
-    <Modal title="Pilih pelanggan member" onClose={onClose}>
+    <Modal title="Pilih member" onClose={onClose}>
       <input autoFocus placeholder="Cari nama atau nomor HP" value={s} onChange={(e) => setS(e.target.value)} />
       <div className="list">
         {list.map((m: any) => { const t = mtypes.find((x: any) => x.id === m.memberTypeId); return (
-          <button key={m.id} className="list-i" onClick={() => onPick(m.id)}><b>{m.nama}</b><small>{t?.nama} · potongan {t?.diskonPersen}% · {m.telepon}</small></button>
+          <button key={m.id} className="list-i" onClick={() => onPick(m.id)}><b>{m.nama}</b><small>{t?.nama}, diskon {t?.diskonPersen}%<br />{m.telepon}</small></button>
         ); })}
+        {!list.length && <p className="empty"><b>Member tidak ditemukan</b></p>}
       </div>
     </Modal>
   );
@@ -316,50 +331,49 @@ function DiscountDialog({ promos, current, max, onApply, onClose }: any) {
   const [d, setD] = useState<number>(current.diskonManual);
   return (
     <Modal title="Beri diskon" onClose={onClose}>
-      <p className="muted small">Kalau akun ini belum boleh memberi diskon, nanti diminta PIN apoteker atau pemilik.</p>
-      <label>Promo khusus
+      {promos.length > 0 && <label>Promo
         <select value={pid || ''} onChange={(e) => setPid(e.target.value || null)}>
-          <option value="">Tanpa promo khusus</option>
+          <option value="">Tanpa promo</option>
           {promos.map((p: any) => <option key={p.id} value={p.id}>{p.nama}</option>)}
         </select>
-      </label>
-      <label>Potongan harga (Rp) untuk seluruh belanjaan<MoneyInput value={d} onChange={(n) => setD(Math.min(n, max))} /></label>
-      <div className="row end"><button className="ghost" onClick={() => onApply(null, 0)}>Tanpa diskon</button><button className="primary" onClick={() => onApply(pid, d)}>Pakai diskon ini</button></div>
+      </label>}
+      <label>Potongan harga (Rp)<MoneyInput value={d} onChange={(n) => setD(Math.min(n, max))} /></label>
+      <div className="row end"><button className="ghost" onClick={() => onApply(null, 0)}>Tanpa diskon</button><button className="primary" onClick={() => onApply(pid, d)}>Pakai</button></div>
     </Modal>
   );
 }
 
-const METODE_INFO: Record<string, string> = { tunai: 'Uang kertas / koin', qris_mandiri: 'Scan di aplikasi QRIS', edc_bri: 'Gesek kartu di mesin BRI', edc_bca: 'Gesek kartu di mesin BCA' };
+const METODE_INFO: Record<string, string> = { edc_bri: 'Kartu di mesin BRI', edc_bca: 'Kartu di mesin BCA' };
 
 function PayDialog({ total, onPay, onClose }: { total: number; onPay: (m: string, d: number, r: string) => Promise<void>; onClose: () => void }) {
   const [m, setM] = useState('tunai');
   const [d, setD] = useState(0);
   const [ref, setRef] = useState('');
   const [busy, setBusy] = useState(false);
+  const printer = usePrinter();
   const quick = Array.from(new Set([Math.ceil(total / 5000) * 5000, Math.ceil(total / 10000) * 10000, Math.ceil(total / 50000) * 50000, Math.ceil(total / 100000) * 100000])).filter((x) => x > total).slice(0, 3);
   const ok = m !== 'tunai' || d >= total;
   return (
-    <Modal title="Pembayaran" onClose={onClose}>
-      <div className="etiket total-box"><span>Yang harus dibayar</span><b>{rp(total)}</b></div>
-      <p className="muted small" style={{ margin: '0 0 4px' }}>Pelanggan bayar pakai apa?</p>
-      <div className="methods">{METODE.map((x) => <button key={x.kode} className={m === x.kode ? 'primary' : ''} aria-pressed={m === x.kode} onClick={() => setM(x.kode)}>{x.nama}<small>{METODE_INFO[x.kode]}</small></button>)}</div>
+    <Modal title="Bayar" onClose={onClose}>
+      <div className="etiket total-box"><span>Total</span><b>{rp(total)}</b></div>
+      <div className="methods">{METODE.map((x) => <button key={x.kode} className={m === x.kode ? 'primary' : ''} aria-pressed={m === x.kode} onClick={() => setM(x.kode)}>{x.nama}{METODE_INFO[x.kode] && <small>{METODE_INFO[x.kode]}</small>}</button>)}</div>
       {m === 'tunai' ? (
         <>
+          <label>Uang yang diterima<MoneyInput autoFocus value={d} onChange={setD} placeholder="Rp" /></label>
           <div className="quick">
             <button onClick={() => setD(total)}>Uang pas</button>
             {quick.map((x) => <button key={x} onClick={() => setD(x)}>{rp(x)}</button>)}
           </div>
-          <label>Atau ketik uang yang diterima<MoneyInput autoFocus value={d} onChange={setD} placeholder="0" /></label>
-          {d > 0 && (d >= total ? <p className="change">Kembalian {rp(d - total)}</p> : <p className="change short">Uangnya masih kurang {rp(total - d)}</p>)}
+          {d > 0 && (d >= total ? <p className="change">Kembalian {rp(d - total)}</p> : <p className="change short">Kurang {rp(total - d)}</p>)}
         </>
       ) : (
         <>
-          <p className="hint" style={{ display: 'block' }}>Proses pembayarannya di {m.startsWith('qris') ? 'aplikasi QRIS' : 'mesin EDC'} seperti biasa. Kalau sudah berhasil, tekan Simpan di bawah. Nomor dari struk mesin boleh dicatat supaya mudah dicocokkan dengan rekening.</p>
-          <label>Nomor di struk mesin (boleh dikosongkan)<input autoFocus value={ref} onChange={(e) => setRef(e.target.value)} /></label>
+          <p>Pastikan pembayaran sudah berhasil.</p>
+          <label>Nomor bukti bayar (boleh kosong)<input value={ref} onChange={(e) => setRef(e.target.value)} /></label>
         </>
       )}
       <div className="row end"><button className="ghost" onClick={onClose}>Kembali</button>
-        <button className="primary pay-btn grow" disabled={!ok || busy} onClick={async () => { setBusy(true); await onPay(m, m === 'tunai' ? d : total, ref); setBusy(false); }}>{busy ? 'Menyimpan…' : 'Simpan & cetak struk'}</button></div>
+        <button className="primary pay-btn grow" disabled={!ok || busy} onClick={async () => { setBusy(true); await onPay(m, m === 'tunai' ? d : total, ref); setBusy(false); }}>{busy ? 'Sebentar…' : printer ? 'Selesai & cetak struk' : 'Selesai'}</button></div>
     </Modal>
   );
 }
@@ -378,15 +392,14 @@ function PriceCheck({ unit, cat, promos, mtypes, onClose, onAdd }: any) {
   return (
     <Modal title="Cek harga" onClose={onClose} wide>
       <h3 style={{ marginTop: 0 }}>{p?.nama}</h3>
-      <p className="muted small">Harga di bawah ini dari sistem. Kasir tidak bisa mengubahnya.</p>
       <table className="keep price-tbl"><thead><tr><th>Satuan</th><th>Harga</th><th></th></tr></thead>
         <tbody>{us.map((u: any, i: number) => { const l = now.lines[i]; return (
           <tr key={u.id} className={u.id === unit.id ? 'hl' : ''}>
             <td><b>{u.nama}</b><br /><small className="muted">isi {u.isiPcs} pcs</small></td>
             <td>{l.diskonPromo > 0 ? <><s className="muted">{rp(u.hargaJual)}</s><br /><b>{rp(l.net)}</b></> : <b>{rp(u.hargaJual)}</b>}</td>
-            <td><button className="primary" disabled={st < u.isiPcs} onClick={() => onAdd(u)}>Masukkan ke keranjang</button></td>
+            <td><button className="primary" disabled={st < u.isiPcs} onClick={() => onAdd(u)}>Tambah</button></td>
           </tr>); })}</tbody></table>
-      {active.length > 0 ? active.map((x: any) => <p key={x.id} className="small"><Badge tone="green">Promo</Badge> {x.nama}, berlaku {x.mulai ? tgl(x.mulai) : 'sekarang'} sampai {x.selesai ? tgl(x.selesai) : 'dihentikan'}</p>) : <p className="small muted">Tidak ada promo untuk obat ini.</p>}
+      {active.length > 0 ? active.map((x: any) => <p key={x.id} className="small"><Badge tone="green">Promo</Badge> {x.nama}, berlaku {x.mulai ? tgl(x.mulai) : 'sekarang'} sampai {x.selesai ? tgl(x.selesai) : 'dihentikan'}</p>) : null}
       {mt.length > 0 && <>
         <h4 style={{ margin: '14px 0 4px' }}>Harga untuk member</h4>
         <table className="keep"><thead><tr><th>Member</th>{us.map((u: any) => <th key={u.id}>{u.nama}</th>)}</tr></thead>
@@ -406,7 +419,7 @@ export function CameraScan({ onCode, onClose }: { onCode: (c: string) => void; o
     (async () => {
       try {
         const BD = (window as any).BarcodeDetector;
-        if (!BD) throw new Error('Browser ini belum mendukung scan kamera (BarcodeDetector). Pakai Chrome di Android, atau scanner PDA.');
+        if (!BD) throw new Error('Kamera tidak bisa dipakai di sini. Ketik angka barcodenya.');
         stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
         v.current!.srcObject = stream; await v.current!.play();
         const det = new BD({ formats: ['ean_13', 'ean_8', 'code_128', 'qr_code', 'upc_a'] });
@@ -416,16 +429,16 @@ export function CameraScan({ onCode, onClose }: { onCode: (c: string) => void; o
           requestAnimationFrame(loop);
         };
         loop();
-      } catch (e: any) { setErr(/Permission|NotAllowed|policy/i.test(String(e?.name) + e?.message) ? 'Kamera tidak bisa dibuka di halaman ini. Buka aplikasi langsung di Chrome, atau ketik angka barcodenya di bawah.' : e.message); }
+      } catch (e: any) { setErr(/Permission|NotAllowed|policy/i.test(String(e?.name) + e?.message) ? 'Kamera belum diizinkan. Ketik angka barcodenya.' : e.message); }
     })();
     return () => { stop = true; stream?.getTracks().forEach((t) => t.stop()); };
   }, []);
   return (
-    <Modal title="Scan barcode pakai kamera" onClose={onClose}>
+    <Modal title="Scan barcode" onClose={onClose}>
       {!err && <video ref={v} className="cam" muted playsInline />}
       {err && <p className="warn">{err}</p>}
       <form className="row" onSubmit={(e) => { e.preventDefault(); manual && onCode(manual); }}>
-        <input placeholder="Atau ketik angka barcode" value={manual} onChange={(e) => setManual(e.target.value)} /><button className="primary">Cari</button>
+        <input placeholder="Ketik angka barcode" value={manual} onChange={(e) => setManual(e.target.value)} /><button className="primary">Cari</button>
       </form>
     </Modal>
   );

@@ -74,10 +74,23 @@ export function isPromoItem(i: any, promos: any[]) {
 export async function currentShift(userId: string) {
   return db.shifts.where('kasirId').equals(userId).filter((s) => s.status === 'buka').first();
 }
-export async function openShift(actor: Actor, modalAwal: number) {
+/** modalAwal null = uang awal laci belum diisi. Boleh menyusul selama shift, tapi wajib sebelum tutup shift. */
+export async function openShift(actor: Actor, modalAwal: number | null) {
   const s = await put('shifts', { kasirId: actor.id, kasirNama: actor.nama, modalAwal, mulaiAt: now(), status: 'buka' });
-  await logActivity(actor, 'Buka shift', `modal awal ${modalAwal}`);
+  await logActivity(actor, 'Buka shift', modalAwal === null ? 'uang awal laci belum diisi' : `modal awal ${modalAwal}`);
   return s;
+}
+/** Shift dibuka sendiri saat kasir melayani pembeli pertama. */
+export async function ensureShift(actor: Actor) {
+  return (await currentShift(actor.id)) || openShift(actor, null);
+}
+export async function setOpeningCash(actor: Actor, modalAwal: number) {
+  const s = await currentShift(actor.id);
+  if (!s) return openShift(actor, modalAwal);
+  if (s.modalAwal !== null) throw new Error('Uang awal laci sudah diisi.');
+  const r = await put('shifts', { ...s, modalAwal, modalAwalAt: now() });
+  await logActivity(actor, 'Isi uang awal laci', `modal awal ${modalAwal}`);
+  return r;
 }
 /** Uang tunai yang seharusnya ada di laci untuk shift ini. */
 export async function expectedCash(shift: any, until = now()) {
@@ -85,9 +98,11 @@ export async function expectedCash(shift: any, until = now()) {
   const masuk = sales.filter((s) => s.kasirId === shift.kasirId && s.status === 'selesai' && s.metodeBayar === 'tunai').reduce((a, s) => a + s.total, 0);
   const rets = await db.returns.where('createdAt').between(shift.mulaiAt, until, true, true).toArray();
   const keluar = rets.filter((r) => r.userId === shift.kasirId).reduce((a, r) => a + r.total, 0);
-  return shift.modalAwal + masuk - keluar;
+  return (shift.modalAwal ?? 0) + masuk - keluar;
 }
-export async function closeShift(shift: any, hitung: number, actor: Actor) {
+export async function closeShift(open: any, hitung: number, actor: Actor) {
+  const shift = (await db.shifts.get(open.id)) || open;
+  if (shift.modalAwal === null) throw new Error('Isi uang awal laci dulu.');
   const t = now();
   const seharusnya = await expectedCash(shift, t);
   await put('shifts', { ...shift, status: 'tutup', tutupAt: t, hitung, seharusnya, selisih: hitung - seharusnya, ditutupOleh: actor.nama });
@@ -146,7 +161,7 @@ export function scoreReport(report: any, orig: any, sales: any[], c: FraudCfg) {
   if (follow) {
     const menit = Math.round((follow.createdAt - orig.createdAt) / 60000);
     if (c.menitSusulan !== null) signs.push({ ok: menit <= c.menitSusulan, t: `Jaraknya ${menit} menit dari struk (batas ${c.menitSusulan} menit)` });
-    else signs.push({ ok: null, t: `Jaraknya ${menit} menit dari struk. Batas menit belum diatur, jadi tidak dihitung.` });
+    else signs.push({ ok: null, t: `Jaraknya ${menit} menit dari struk.` });
     const it = follow.items.find((i: any) => i.productId === report.productId);
     signs.push({ ok: it.qtyPcs === report.qtyPcs, t: `Jumlah di transaksi susulan ${it.qty} ${it.unitNama}, dilaporkan ${report.qty} ${report.unitNama}` });
     const prods = new Set(follow.items.map((i: any) => i.productId));
@@ -155,7 +170,7 @@ export function scoreReport(report: any, orig: any, sales: any[], c: FraudCfg) {
     signs.push({ ok: !follow.memberId, t: follow.memberId ? 'Memakai member' : 'Tanpa member' });
     if (report.ed) {
       const eds: string[] = (it.batchAlloc || []).map((a: any) => a.ed);
-      signs.push({ ok: eds.includes(report.ed), t: eds.includes(report.ed) ? 'ED di laporan sama dengan ED stok yang terjual di transaksi susulan' : 'ED di laporan berbeda dengan ED stok yang terjual di transaksi susulan' });
+      signs.push({ ok: eds.includes(report.ed), t: eds.includes(report.ed) ? 'Tanggal kedaluwarsa sama dengan yang terjual' : 'Tanggal kedaluwarsa berbeda dengan yang terjual' });
     }
   }
   const counted = signs.filter((s) => s.ok !== null);

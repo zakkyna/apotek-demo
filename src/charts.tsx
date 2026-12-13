@@ -58,7 +58,7 @@ export function SalesChart({ data, height = 280 }: { data: Day[]; height?: numbe
   const total = data.reduce((a, x) => a + x.omzet, 0);
   return (
     <div className="chart" ref={ref}>
-      <div className="legend"><span className="k k-omzet">Penjualan</span><span className="k k-laba">Laba kotor</span></div>
+      <div className="legend"><span className="k k-omzet">Penjualan</span><span className="k k-laba">Untung kotor</span></div>
       <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Grafik penjualan per hari, total ${rp(total)}`} onPointerMove={onMove} onPointerDown={onMove} onPointerLeave={() => setHi(null)}>
         {ticks.map((t, i) => <g key={i}><line x1={padL} x2={W - padR} y1={y(t)} y2={y(t)} className="grid-l" /><text x={padL - 6} y={y(t) + 4} className="ax" textAnchor="end">{rpShort(t)}</text></g>)}
         {data.map((dd, i) => (i % every === 0 || i === data.length - 1) && <text key={dd.d} x={x(i)} y={H - 6} className="ax" textAnchor={i === 0 ? 'start' : i === data.length - 1 ? 'end' : 'middle'}>{dd.d.slice(8, 10)}/{dd.d.slice(5, 7)}</text>)}
@@ -67,7 +67,7 @@ export function SalesChart({ data, height = 280 }: { data: Day[]; height?: numbe
         <path d={line('laba')} className="ln ln-laba" />
         {d && hi != null && <g><line x1={x(hi)} x2={x(hi)} y1={padT} y2={padT + ih} className="cursor" /><circle cx={x(hi)} cy={y(d.omzet)} r={4.5} className="dot-omzet" /><circle cx={x(hi)} cy={y(d.laba)} r={4} className="dot-laba" /></g>}
       </svg>
-      {d && hi != null && <div className="tip" style={{ left: Math.min(Math.max(x(hi), 90), W - 90) }}><b>{tgl(d.d)}</b><span><i className="k-omzet" />Penjualan {rp(d.omzet)}</span><span><i className="k-laba" />Laba kotor {rp(d.laba)}</span><span className="muted">{d.n} transaksi</span></div>}
+      {d && hi != null && <div className="tip" style={{ left: Math.min(Math.max(x(hi), 90), W - 90) }}><b>{tgl(d.d)}</b><span><i className="k-omzet" />Penjualan {rp(d.omzet)}</span><span><i className="k-laba" />Untung kotor {rp(d.laba)}</span><span className="muted">{d.n} transaksi</span></div>}
     </div>
   );
 }

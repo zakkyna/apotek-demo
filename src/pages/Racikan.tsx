@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, put, uid } from '../db';
-import { useApp, actorOf, Badge, MoneyInput, Confirm, Hint } from '../ui';
+import { useApp, actorOf, Badge, MoneyInput, Confirm, Empty, Fold, TopButton } from '../ui';
 import { rp, num, jam, tgl } from '../lib/fmt';
 import { recipeEstimate, produceRecipe, voidProduction, logChange, logActivity } from '../lib/core';
 import { useCatalog, stockText } from './Pos';
@@ -20,7 +20,7 @@ export function Racikan() {
   const r = draft || sel;
 
   useEffect(() => { setDraft(null); }, [selId]);
-  useEffect(() => { if (r) recipeEstimate(r, kali).then(setEst); }, [r, kali, cat]);
+  useEffect(() => { if (r && !draft) recipeEstimate(r, kali).then(setEst); }, [r, kali, cat]);
 
   const unit = r ? cat.units.find((u) => u.productId === r.productId) : null;
   const editable = can('recipe.manage');
@@ -42,7 +42,8 @@ export function Racikan() {
 
   const saveRecipe = async () => {
     const A = actorOf(user);
-    if (!draft.komponen.length || draft.komponen.some((k: any) => !k.productId || !k.qty)) { toast('Lengkapi obat bahannya', 'err'); return; }
+    if (!draft.nama.trim()) { toast('Isi nama racikan', 'err'); return; }
+    if (!draft.komponen.length || draft.komponen.some((k: any) => !k.productId || !k.qty)) { toast('Lengkapi bahannya', 'err'); return; }
     if (!draft.productId) {
       const pid = uid();
       await put('products', { id: pid, sku: 'RAC-' + String(recipes.length + 1).padStart(3, '0'), nama: draft.nama, tipe: 'racikan', golongan: 'Racikan', minStok: 0, aktif: true });
@@ -51,6 +52,9 @@ export function Racikan() {
     }
     const old = recipes.find((x) => x.id === draft.id);
     const saved = await put('recipes', draft);
+    // Racikan baru langsung punya harga jual, supaya tidak terjual Rp0.
+    const baru = old ? null : await db.productUnits.get(saved.productId + '-bungkus');
+    if (baru) await put('productUnits', { ...baru, hargaJual: (await recipeEstimate(saved, 1)).hargaDefault });
     const desc = (x: any) => x ? `${x.komponen.map((k: any) => `${k.nama} ${k.qty} ${k.unitNama}`).join(' + ')} → ${x.hasilPerResep} ${x.satuanHasil}, biaya racik ${x.biayaRacik}` : null;
     const rc = await logChange(A, 'resep', saved.id, saved.nama, 'resep', desc(old), desc(saved));
     const p = await db.products.get(saved.productId);
@@ -65,71 +69,60 @@ export function Racikan() {
     await put('productUnits', { ...unit, hargaJual: est.hargaDefault });
     const ok = a.id !== user.id ? { disetujuiId: a.id, disetujuiNama: a.nama } : {};
     await logActivity(A, 'Ubah harga jual', `${r.nama} · ikut harga bahan${ok.disetujuiNama ? ` · disetujui ${ok.disetujuiNama}` : ''}`, { perubahan: c ? [c] : [], ...ok });
-    toast('Harga racikan diperbarui');
+    toast('Harga tersimpan');
   };
   const produce = async () => {
-    try { const pr = await produceRecipe(sel.id, kali, actorOf(user)); toast(`${pr.qtyHasil} ${sel.satuanHasil} racikan siap, kedaluwarsa ${pr.edHasil}`); }
+    try { const pr = await produceRecipe(sel.id, kali, actorOf(user)); toast(`${pr.qtyHasil} ${sel.satuanHasil} racikan siap dijual`); }
     catch (e: any) { toast(e.message, 'err'); }
   };
 
   return (
     <div className="page">
       <div className="page-h"><h1>Racikan</h1>
-        <div className="row wrap">
-          <select value={sel?.id || ''} onChange={(e) => setSelId(e.target.value)} aria-label="Pilih racikan">{recipes.map((x) => <option key={x.id} value={x.id}>{x.nama}</option>)}</select>
-          {editable && <button onClick={() => setDraft({ id: uid(), productId: null, nama: 'Racikan baru', hasilPerResep: 10, satuanHasil: 'bungkus', biayaRacik: 2000, komponen: [{ productId: obat[0]?.id, nama: obat[0]?.nama, unitNama: cat.unitsOf(obat[0]?.id)[0]?.nama, qty: 1, qtyPcs: 1 }] })}>Resep baru</button>}
-        </div>
+        {editable && <TopButton label="Resep baru" short="Resep" icon="plus" onClick={() => setDraft({ id: uid(), productId: null, nama: '', hasilPerResep: 10, satuanHasil: 'bungkus', biayaRacik: 2000, komponen: [{ productId: '', nama: '', unitNama: '', qty: 1, qtyPcs: 0 }] })} />}
       </div>
-      <Hint>Buat resep racikan sekali (misalnya Racikan A dari beberapa obat), lalu tekan "Buat stok" setiap kali meracik. Stok obat bahan otomatis berkurang dan stok racikan bertambah.</Hint>
-      {r && <div className={'cols' + (draft ? '' : ' make-first')}>
-        <section className="card">
-          <div className="row wrap"><label className="grow">Nama racikan<input value={r.nama} disabled={!editable} onChange={(e) => edit({ nama: e.target.value })} /></label>
-            <label>Satu resep jadi berapa?<input type="number" min={1} value={r.hasilPerResep} disabled={!editable} onChange={(e) => edit({ hasilPerResep: Math.max(1, Number(e.target.value) || 1) })} /></label>
-            <label>Satuannya<input value={r.satuanHasil} disabled={!editable} onChange={(e) => edit({ satuanHasil: e.target.value })} /></label>
-            <label>Ongkos racik per {r.satuanHasil}<MoneyInput value={r.biayaRacik} disabled={!editable} onChange={(n) => edit({ biayaRacik: n })} /></label></div>
-          <h4>Obat bahan untuk satu resep</h4>
-          <table><thead><tr><th>Obat</th><th>Jumlah</th><th>Satuan</th><th>Sama dengan (pcs)</th><th>Sisa stok</th>{editable && <th></th>}</tr></thead>
-            <tbody>{r.komponen.map((k: any, i: number) => (
-              <tr key={i}>
-                <td>{editable ? <select value={k.productId} onChange={(e) => setK(i, { productId: e.target.value })}>{obat.map((p) => <option key={p.id} value={p.id}>{p.nama}</option>)}</select> : k.nama}</td>
-                <td><input type="number" min={1} value={k.qty} disabled={!editable} onChange={(e) => setK(i, { qty: Number(e.target.value) })} /></td>
-                <td>{editable ? <select value={k.unitNama} onChange={(e) => setK(i, { unitNama: e.target.value })}>{cat.unitsOf(k.productId).map((u) => <option key={u.id}>{u.nama}</option>)}</select> : k.unitNama}</td>
-                <td>{num(k.qtyPcs)}</td>
-                <td className="small">{stockText(cat.stock(k.productId), cat.unitsOf(k.productId))}</td>
-                {editable && <td><button className="ghost" onClick={() => edit({ komponen: r.komponen.filter((_: any, j: number) => j !== i) })}>Hapus</button></td>}
-              </tr>
-            ))}</tbody></table>
-          {editable && <div className="row"><button onClick={() => edit({ komponen: [...r.komponen, { productId: obat[0].id, nama: obat[0].nama, unitNama: cat.unitsOf(obat[0].id)[0].nama, qty: 1, qtyPcs: cat.unitsOf(obat[0].id)[0].isiPcs }] })}>Tambah obat bahan</button>
-            {draft && <><button className="ghost" onClick={() => setDraft(null)}>Batal</button><button className="primary" onClick={saveRecipe}>Simpan resep</button></>}</div>}
-        </section>
-        <section className="card">
-          <h4>Modal &amp; harga jual</h4>
-          {est && <dl className="sum">
-            <dt>Modal obat bahan ({kali}× resep)</dt><dd>{rp(est.modal)}</dd>
-            <dt>Jadinya</dt><dd>{est.hasil} {r.satuanHasil}</dd>
-            <dt>Modal per {r.satuanHasil}</dt><dd>{rp(est.modalPerHasil)}</dd>
-            <dt>Harga saran (modal + 25% + ongkos racik)</dt><dd>{rp(est.hargaDefault)}</dd>
-            <dt className="tot">Harga jual sekarang</dt><dd className="tot">{unit ? rp(unit.hargaJual) : '-'}</dd>
-          </dl>}
-          {unit && est && unit.hargaJual !== est.hargaDefault && !draft && <button onClick={applyPrice}>Pakai harga saran {rp(est.hargaDefault)}</button>}
-          <p className="muted small info-src">Harga juga bisa diubah sendiri di menu Daftar barang. Setiap perubahan harga tercatat.</p>
-          {!draft && sel?.productId && <>
-            <h4>Buat stok racikan</h4>
-            <p className="muted small">Stok racikan sekarang {num(cat.stock(sel.productId))} {sel.satuanHasil}. Tanggal kedaluwarsa racikan ikut obat bahan yang paling cepat kedaluwarsa.</p>
-            <div className="row"><label>Berapa kali resep?<input type="number" min={1} value={kali} onChange={(e) => setKali(Math.max(1, Number(e.target.value) || 1))} /></label>
-              <button className="primary" disabled={!can('recipe.produce') || (est && !est.cukup)} onClick={produce}>Buat {est?.hasil} {sel.satuanHasil}</button></div>
-            {est && !est.cukup && <p className="warn">Stok obat bahan tidak cukup. Catat barang masuk dulu, atau kurangi jumlahnya.</p>}
-            {!can('recipe.produce') && <p className="muted small">Akun ini belum boleh membuat stok racikan.</p>}
-          </>}
-        </section>
-      </div>}
-      <h3>Racikan yang sudah dibuat</h3>
+      {!r && <Empty title="Belum ada resep racikan" />}
+      {r && !draft && <section className="card stack-f mk">
+        <label>Racikan<select value={sel?.id || ''} onChange={(e) => { setSelId(e.target.value); setKali(1); }}>{recipes.map((x) => <option key={x.id} value={x.id}>{x.nama}</option>)}</select></label>
+        <div className="mk-n"><span>Buat berapa?</span><div className="stepper"><button onClick={() => setKali(Math.max(1, kali - 1))} disabled={kali <= 1} aria-label="Kurangi">−</button><b>{num(r.hasilPerResep * kali)} {r.satuanHasil}</b><button onClick={() => setKali(kali + 1)} aria-label="Tambah">+</button></div></div>
+        <div><h4>Bahan yang dipakai</h4><ul className="mk-l">{r.komponen.map((k: any, i: number) => { const kurang = cat.stock(k.productId) < k.qtyPcs * kali; return <li key={i}><span>{k.nama}</span><b className={kurang ? 'neg' : ''}>{num(k.qty * kali)} {k.unitNama}{kurang ? ', stok kurang' : ''}</b></li>; })}</ul></div>
+        {can('recipe.produce') && <button className="primary" disabled={est && !est.cukup} onClick={produce}>Buat racikan</button>}
+        <p className="muted small">Siap dijual sekarang: {num(cat.stock(sel.productId))} {sel.satuanHasil}</p>
+      </section>}
+      {r && <Fold key={draft ? 'ubah' : r.id} title={draft && !recipes.some((x) => x.id === draft.id) ? 'Resep baru' : 'Ubah resep'} open={!!draft}>
+        <div className="form-grid">
+          <label>Nama racikan<input value={r.nama} disabled={!editable} onChange={(e) => edit({ nama: e.target.value })} /></label>
+          <label>Sekali buat jadi berapa<input type="number" min={1} value={r.hasilPerResep} disabled={!editable} onChange={(e) => edit({ hasilPerResep: Math.max(1, Number(e.target.value) || 1) })} /></label>
+          <label>Satuan<input value={r.satuanHasil} disabled={!editable} onChange={(e) => edit({ satuanHasil: e.target.value })} /></label>
+          <label>Ongkos racik per {r.satuanHasil}<MoneyInput value={r.biayaRacik} disabled={!editable} onChange={(n) => edit({ biayaRacik: n })} /></label>
+        </div>
+        <table><thead><tr><th>Bahan</th><th>Jumlah</th><th>Satuan</th>{editable && <th></th>}</tr></thead>
+          <tbody>{r.komponen.map((k: any, i: number) => (
+            <tr key={i}>
+              <td>{editable ? <select value={k.productId} onChange={(e) => setK(i, { productId: e.target.value })}>{!k.productId && <option value="">Pilih obat</option>}{obat.map((p) => <option key={p.id} value={p.id}>{p.nama}</option>)}</select> : k.nama}</td>
+              <td><input type="number" min={1} value={k.qty} disabled={!editable} onChange={(e) => setK(i, { qty: Number(e.target.value) })} /></td>
+              <td>{editable ? <select value={k.unitNama} onChange={(e) => setK(i, { unitNama: e.target.value })}>{cat.unitsOf(k.productId).map((u) => <option key={u.id}>{u.nama}</option>)}</select> : k.unitNama}</td>
+              {editable && <td>{r.komponen.length > 1 && <button className="ghost" onClick={() => edit({ komponen: r.komponen.filter((_: any, j: number) => j !== i) })}>Hapus</button>}</td>}
+            </tr>
+          ))}</tbody></table>
+        {editable && <div className="row"><button onClick={() => edit({ komponen: [...r.komponen, { productId: '', nama: '', unitNama: '', qty: 1, qtyPcs: 0 }] })}>Tambah bahan</button></div>}
+        {draft && <div className="row end"><button className="ghost" onClick={() => setDraft(null)}>Batal</button><button className="primary" onClick={saveRecipe}>Simpan</button></div>}
+      </Fold>}
+      {r && !draft && est && <Fold title="Harga jual">
+        <dl className="sum">
+          <dt>Modal per {r.satuanHasil}</dt><dd>{rp(est.modalPerHasil)}</dd>
+          <dt>Harga saran</dt><dd>{rp(est.hargaDefault)}</dd>
+          <dt className="tot">Harga sekarang</dt><dd className="tot">{unit ? rp(unit.hargaJual) : '-'}</dd>
+        </dl>
+        {unit && unit.hargaJual !== est.hargaDefault && <button onClick={applyPrice}>Pakai harga saran</button>}
+      </Fold>}
+      {productions.length > 0 && <><h3>Sudah dibuat</h3>
       <div className="scroll"><table className="stack">
         <thead><tr><th className="nl">Jam</th><th className="ti">Racikan</th><th>Jumlah</th><th className="mv">Modal</th><th>Kedaluwarsa</th><th>Oleh</th><th></th></tr></thead>
         <tbody>{productions.map((p) => <tr key={p.id} className={p.status === 'void' ? 'void' : ''}><td>{jam(p.createdAt)}</td><td>{p.nama}</td><td>{p.qtyHasil}</td><td>{rp(p.modalTotal)}</td><td>{p.edHasil ? tgl(p.edHasil) : '-'}</td><td>{p.userNama}</td>
           <td>{p.status === 'void' ? <Badge tone="red">Dibatalkan</Badge> : can('recipe.produce') && <button onClick={() => setVoidP(p)}>Batalkan</button>}</td></tr>)}</tbody>
-      </table></div>
-      {voidP && <Confirm title="Batalkan racikan ini?" text={`Stok ${voidP.qtyHasil} ${voidP.nama} dihapus dan obat bahannya dikembalikan ke stok.`} danger yesLabel="Ya, batalkan" onNo={() => setVoidP(null)}
+      </table></div></>}
+      {voidP && <Confirm title="Batalkan racikan ini?" text={`${voidP.qtyHasil} ${voidP.nama} dihapus, bahannya kembali ke stok.`} danger yesLabel="Ya, batalkan" onNo={() => setVoidP(null)}
         onYes={async () => { try { await voidProduction(voidP.id, actorOf(user)); toast('Racikan dibatalkan'); } catch (e: any) { toast(e.message, 'err'); } setVoidP(null); }} />}
     </div>
   );

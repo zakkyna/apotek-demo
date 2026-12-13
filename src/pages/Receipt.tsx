@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import qrcode from 'qrcode-generator';
-import { Modal, useApp, actorOf, Hint } from '../ui';
+import { Modal, useApp, actorOf } from '../ui';
+import { rp } from '../lib/fmt';
 import { receiptLines, printReceipt, printerState, onPrinter, browserPrint, connectBluetooth, connectUsb, support } from '../lib/printer';
 import { db, put } from '../db';
 import { logActivity } from '../lib/core';
-import { addPaper, paperLeft, paperLow, reportUrl, checkCode } from '../lib/fraud';
+import { addPaper, paperLeft, paperLow, reportUrl } from '../lib/fraud';
 
 export function qrSvg(text: string) {
   const q = qrcode(0, 'M'); q.addData(text); q.make();
@@ -32,6 +33,7 @@ export function ReceiptModal({ sale, reprint, onClose, auto }: { sale: any; repr
   const { settings, toast, user, go } = useApp();
   const printer = usePrinter();
   const [msg, setMsg] = useState('');
+  const [hub, setHub] = useState(false);
   const printed = useRef(false);
   const [, force] = useState(0);
   const doPrint = async () => {
@@ -43,20 +45,20 @@ export function ReceiptModal({ sale, reprint, onClose, auto }: { sale: any; repr
       await put('sales', { ...s, cetak: (s.cetak || 0) + 1, tanpaStruk: false });
       await logActivity(actorOf(user), reprint ? 'Cetak ulang struk' : 'Cetak struk', `${sale.noStruk} · ${printerState()?.name}`);
       const left = paperLeft(settings);
-      if (left !== null && left <= 0) toast('Kertas struk mungkin habis. Cek gulungan, lalu tekan Ganti gulungan di Pengaturan.', 'err');
-      else if (paperLow(settings)) toast(`Struk terkirim. Sisa kertas sekitar ${left} struk lagi, siapkan gulungan baru.`, 'err');
-      else toast('Struk terkirim ke printer');
+      if (left !== null && left <= 0) toast('Kertas struk mungkin habis', 'err');
+      else if (paperLow(settings)) toast(`Kertas tinggal sekitar ${left} struk`, 'err');
+      else toast('Struk dicetak');
     } catch (e: any) { setMsg(e.message); }
   };
   useEffect(() => { if (auto && printerState()) doPrint(); }, []);
   const connect = async (kind: 'bt' | 'usb') => {
-    try { const n = kind === 'bt' ? await connectBluetooth() : await connectUsb(); setMsg(`Terhubung ke ${n}`); }
+    try { const n = kind === 'bt' ? await connectBluetooth() : await connectUsb(); setMsg(`Terhubung ke ${n}`); setHub(false); }
     catch (e: any) { setMsg(blockedMsg(e)); }
   };
   const viaBrowser = () => {
     const { lines } = receiptLines(sale, settings, reprint);
     const html = lines.map((l) => (l.qr ? `<img src="${qrDataUrl(l.qr)}" style="display:block;margin:4px auto;width:120px">` : l.b ? `<b>${esc(l.t)}</b>` : esc(l.t))).join('\n');
-    if (!browserPrint(html)) setMsg('Dialog print diblokir di halaman ini. Buka aplikasi di Chrome/Edge biasa untuk mencetak.');
+    if (!browserPrint(html)) setMsg('Tidak bisa mencetak di sini. Buka aplikasi di Chrome.');
     else { printed.current = true; force((x) => x + 1); db.sales.get(sale.id).then((s) => s && put('sales', { ...s, cetakBrowser: true, tanpaStruk: false })); logActivity(actorOf(user), 'Cetak struk (browser)', sale.noStruk); }
   };
   /** Transaksi baru yang ditutup tanpa struk tercetak ditandai, supaya masuk laporan Perlu dicek. */
@@ -77,20 +79,21 @@ export function ReceiptModal({ sale, reprint, onClose, auto }: { sale: any; repr
   };
   return (
     <Modal title={reprint ? 'Cetak ulang struk' : 'Pembayaran berhasil'} onClose={close}>
-      {!reprint && !printer && !printed.current && <Hint show>Printer belum tersambung. Tunjukkan struk di layar ini supaya pelanggan bisa memfotonya atau scan QR-nya. Kalau ditutup tanpa dicetak, transaksi ini ditandai "tanpa struk".</Hint>}
+      {!reprint && sale.metodeBayar === 'tunai' && sale.kembali > 0 && <div className="etiket total-box"><span>Kembalian</span><b>{rp(sale.kembali)}</b></div>}
       <ReceiptView sale={sale} settings={settings} reprint={reprint} />
       {msg && <p className="muted">{msg}</p>}
-      <div className="row wrap">
-        {printer ? <button className="primary" onClick={doPrint}>Cetak ke {printer.name}</button> : (
-          <>
-            {support.bluetooth && <button onClick={() => connect('bt')}>Hubungkan printer Bluetooth</button>}
-            {support.usb && <button onClick={() => connect('usb')}>Hubungkan printer USB</button>}
-          </>
-        )}
-        <button onClick={viaBrowser}>Print biasa</button>
-        <button className="ghost" onClick={close}>Selesai</button>
+      {hub && <div className="row wrap">
+        {support.bluetooth && <button onClick={() => connect('bt')}>Bluetooth</button>}
+        {support.usb && <button onClick={() => connect('usb')}>Kabel USB</button>}
+      </div>}
+      <p className="small r-links">
+        {!printer && !hub && (support.bluetooth || support.usb) && <button className="link" onClick={() => setHub(true)}>Hubungkan printer</button>}
+        {sale.status !== 'void' && <button className="link" onClick={tryReport}>Contoh halaman lapor</button>}
+      </p>
+      <div className="row end">
+        {printer ? <button className={reprint ? 'primary' : ''} onClick={doPrint}>{printed.current ? 'Cetak lagi' : 'Cetak'}</button> : <button className={reprint ? 'primary' : ''} onClick={viaBrowser}>Cetak</button>}
+        <button className={reprint ? 'ghost' : 'primary'} onClick={close}>{reprint ? 'Tutup' : 'Selesai'}</button>
       </div>
-      {sale.status !== 'void' && <p className="small muted" style={{ marginTop: 10 }}>Demo: <button className="link" onClick={tryReport}>Coba halaman lapor (contoh)</button> seperti yang dibuka pelanggan dari QR struk {sale.noStruk}, kode cek {checkCode(sale)}.</p>}
     </Modal>
   );
 }
@@ -98,7 +101,7 @@ export function ReceiptModal({ sale, reprint, onClose, auto }: { sale: any; repr
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 export function blockedMsg(e: any) {
   const m = String(e?.message || e);
-  if (/permission|policy|SecurityError|not allowed|disallowed/i.test(m + (e?.name || ''))) return 'Browser memblokir akses printer di halaman ini (misalnya di dalam frame demo). Buka aplikasi di Chrome/Edge langsung untuk menghubungkan printer.';
+  if (/permission|policy|SecurityError|not allowed|disallowed/i.test(m + (e?.name || ''))) return 'Printer tidak bisa dihubungkan di sini. Buka aplikasi di Chrome.';
   if (/cancel|chosen|NotFoundError/i.test(m + (e?.name || ''))) return 'Tidak ada printer yang dipilih.';
   return m;
 }

@@ -25,7 +25,7 @@ export function Products() {
 
   return (
     <div className="page">
-      <div className="page-h"><h1>Daftar barang &amp; stok</h1>
+      <div className="page-h"><h1>Barang &amp; stok</h1>
         <div className="row wrap">
           <input placeholder="Cari nama atau kode barang" value={s} onChange={(e) => setS(e.target.value)} />
           {!m && <select value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filter"><option value="semua">Semua barang</option><option value="rendah">Stok hampir habis</option><option value="ed">Kedaluwarsa dalam 3 bulan</option></select>}
@@ -42,7 +42,7 @@ export function Products() {
                 <td><b>{p.nama}</b> {p.tipe === 'racikan' && <Badge tone="blue">Racikan</Badge>}</td>
                 <td style={{ whiteSpace: 'nowrap' }}>{p.sku}</td>
                 <td>{stockText(st, cat.unitsOf(p.id))} {low && <Badge tone="amber">Hampir habis</Badge>}</td>
-                <td className="small">{cat.unitsOf(p.id).map((u) => `${u.nama} ${rp(u.hargaJual)}`).join(' · ')}</td>
+                <td className="small">{cat.unitsOf(p.id).map((u) => `${u.nama} ${rp(u.hargaJual)}`).join(', ')}</td>
                 <td>{edNear ? tgl(edNear) : '-'} {soon && <Badge tone="amber">{daysUntil(edNear)} hari lagi</Badge>} {expired > 0 && <Badge tone="red">{num(expired)} pcs sudah kedaluwarsa</Badge>}</td>
                 <td><button onClick={() => setEdit(p)}>Buka</button></td>
               </tr>
@@ -50,7 +50,7 @@ export function Products() {
           </tbody>
         </table>
       </div>
-      {!rows.length && <Empty title="Barang tidak ditemukan">Coba kata lain, atau pilih "Semua barang".</Empty>}
+      {!rows.length && <Empty title="Barang tidak ditemukan" />}
       {edit && <ProductDialog prod={edit} onClose={() => setEdit(null)} />}
     </div>
   );
@@ -75,8 +75,8 @@ function ProductDialog({ prod, onClose }: { prod: any; onClose: () => void }) {
   const upd = (i: number, k: string, v: any) => setUnits(units.map((u, j) => (j === i ? { ...u, [k]: v } : u)));
 
   const save = async () => {
-    if (!p.nama.trim()) { toast('Nama barang wajib diisi', 'err'); return; }
-    if (!units.some((u) => u.isiPcs === 1)) { toast('Harus ada satu satuan dengan isi 1 pcs', 'err'); return; }
+    if (!p.nama.trim()) { toast('Isi nama barang', 'err'); return; }
+    if (!units.some((u) => u.isiPcs === 1)) { toast('Tambahkan satuan yang isinya 1 pcs', 'err'); return; }
     const priceChanged = units.some((u) => { const o = orig.find((x) => x.id === u.id); return o ? o.hargaJual !== u.hargaJual : false; });
     let approver: any = null;
     if (priceChanged) { const a = await approve('price.change', `Ubah harga jual ${p.nama}`); if (!a) return; approver = a; }
@@ -112,7 +112,6 @@ function ProductDialog({ prod, onClose }: { prod: any; onClose: () => void }) {
         <label className="check"><input type="checkbox" checked={p.aktif} disabled={!canEdit} onChange={(e) => setP({ ...p, aktif: e.target.checked })} /> Masih dijual</label>
       </div>
       <h4>Satuan &amp; harga jual</h4>
-      <p className="muted small">Stok dihitung dalam pcs (satuan terkecil). Kolom Isi artinya berapa pcs dalam satu satuan, misalnya 1 strip isi 10 pcs.</p>
       <div className="scroll"><table>
         <thead><tr><th>Satuan</th><th>Isi (pcs)</th><th>Harga jual</th><th>Barcode</th><th></th></tr></thead>
         <tbody>{units.map((u, i) => (
@@ -120,7 +119,7 @@ function ProductDialog({ prod, onClose }: { prod: any; onClose: () => void }) {
             <td><input value={u.nama} disabled={!canEdit} onChange={(e) => upd(i, 'nama', e.target.value)} /></td>
             <td><input type="number" min={1} value={u.isiPcs} disabled={!canEdit || u.isiPcs === 1 && i === 0} onChange={(e) => upd(i, 'isiPcs', Number(e.target.value))} /></td>
             <td><MoneyInput value={u.hargaJual} disabled={!canEdit && !can('price.change')} onChange={(n) => upd(i, 'hargaJual', n)} /></td>
-            <td><input value={u.barcode || ''} disabled={!canEdit} placeholder="scan atau buat baru" onChange={(e) => upd(i, 'barcode', e.target.value)} /></td>
+            <td><input value={u.barcode || ''} disabled={!canEdit} placeholder="scan di sini" onChange={(e) => upd(i, 'barcode', e.target.value)} /></td>
             <td className="actions">
               {canEdit && <button onClick={async () => upd(i, 'barcode', await newBarcode())}>Buat barcode</button>}
               {u.barcode && <button onClick={() => setLabel({ nama: p.nama, unitNama: u.nama, harga: u.hargaJual, barcode: u.barcode })}>Label</button>}
@@ -131,11 +130,10 @@ function ProductDialog({ prod, onClose }: { prod: any; onClose: () => void }) {
       </table></div>
       {canEdit && <button onClick={() => setUnits([...units, { id: uid(), nama: 'strip', isiPcs: 10, hargaJual: 0, barcode: '' }])}>Tambah satuan</button>}
       {prod.id && <>
-        <h4>Stok menurut tanggal kedaluwarsa</h4>
-        <p className="muted small">Saat jualan, yang paling cepat kedaluwarsa otomatis keluar duluan.</p>
-        {!batches.length ? <p className="muted">Belum ada stok. Stok bertambah lewat menu Barang masuk.</p> : (
+        <h4>Stok per tanggal kedaluwarsa</h4>
+        {!batches.length ? <p className="muted">Belum ada stok</p> : (
           <table><thead><tr><th>Kedaluwarsa</th><th>No. batch</th><th>Sisa (pcs)</th><th>Modal per pcs</th><th>Asal</th></tr></thead>
-            <tbody>{batches.map((b) => <tr key={b.id} className={b.ed < ymd(Date.now()) ? 'void' : ''}><td>{b.ed} {daysUntil(b.ed) <= 90 && <Badge tone={b.ed < ymd(Date.now()) ? 'red' : 'amber'}>{daysUntil(b.ed) < 0 ? 'lewat' : `${daysUntil(b.ed)} hari`}</Badge>}</td><td>{b.noBatch || '-'}</td><td>{num(b.qtyPcs)}</td><td>{rp(b.hargaBeliPerPcs)}</td><td>{b.sumber}</td></tr>)}</tbody></table>
+            <tbody>{batches.map((b) => <tr key={b.id} className={b.ed < ymd(Date.now()) ? 'void' : ''}><td>{tgl(b.ed)} {daysUntil(b.ed) <= 90 && <Badge tone={b.ed < ymd(Date.now()) ? 'red' : 'amber'}>{daysUntil(b.ed) < 0 ? 'lewat' : `${daysUntil(b.ed)} hari`}</Badge>}</td><td>{b.noBatch || '-'}</td><td>{num(b.qtyPcs)}</td><td>{rp(b.hargaBeliPerPcs)}</td><td>{b.sumber}</td></tr>)}</tbody></table>
         )}
       </>}
       <div className="row end"><button className="ghost" onClick={onClose}>Tutup</button>{(canEdit || can('price.change')) && <button className="primary" onClick={save}>Simpan</button>}</div>
@@ -154,11 +152,11 @@ export function LabelDialog({ item, onClose }: { item: any; onClose: () => void 
   }, [item.barcode]);
   return (
     <Modal title="Cetak label barcode" onClose={onClose}>
-      <div className="label-prev"><b>{item.nama}</b><span>{item.unitNama} · {rp(item.harga)}</span><svg ref={svg} /></div>
+      <div className="label-prev"><b>{item.nama}</b><span>{item.unitNama}, {rp(item.harga)}</span><svg ref={svg} /></div>
       <label>Jumlah label<input type="number" min={1} value={n} onChange={(e) => setN(Math.max(1, Number(e.target.value) || 1))} /></label>
       <div className="row end">
-        <button onClick={() => { const html = Array.from({ length: n }, () => `<div style="text-align:center;margin-bottom:6mm"><b>${item.nama.replace(/</g, '')}</b><br>${item.unitNama} ${rp(item.harga)}<br>${svg.current?.outerHTML}</div>`).join(''); if (!browserPrint(html)) toast('Halaman ini tidak mengizinkan print. Buka aplikasi langsung di Chrome.', 'err'); }}>Print biasa</button>
-        <button className="primary" disabled={!printerState()} onClick={async () => { try { await printLabel(item, n); toast('Label terkirim ke printer'); } catch (e: any) { toast(e.message, 'err'); } }}>{printerState() ? 'Cetak ke printer thermal' : 'Printer belum terhubung'}</button>
+        <button onClick={() => { const html = Array.from({ length: n }, () => `<div style="text-align:center;margin-bottom:6mm"><b>${item.nama.replace(/</g, '')}</b><br>${item.unitNama} ${rp(item.harga)}<br>${svg.current?.outerHTML}</div>`).join(''); if (!browserPrint(html)) toast('Tidak bisa mencetak di sini. Buka aplikasi di Chrome.', 'err'); }}>Cetak biasa</button>
+        <button className="primary" disabled={!printerState()} onClick={async () => { try { await printLabel(item, n); toast('Label dicetak'); } catch (e: any) { toast(e.message, 'err'); } }}>{printerState() ? 'Cetak ke printer struk' : 'Printer belum terhubung'}</button>
       </div>
     </Modal>
   );

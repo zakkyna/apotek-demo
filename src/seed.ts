@@ -49,12 +49,12 @@ export async function resetDemo() {
 async function seed() {
   const today = startOfDay(Date.now());
   const at = (d: number, h = 9, m = 0) => today + d * DAY + h * 3600000 + m * 60000;
-  const owner = { id: 'u-owner', nama: 'Rina (Owner)' };
+  const owner = { id: 'u-owner', nama: 'Rina' };
 
   await put('settings', { id: 'main', namaApotek: 'Apotek Barokah', alamat: 'Jl. Contoh No. 12', telepon: '0812-0000-0000', footerStruk: 'Terima kasih, semoga lekas sembuh\nRetur dengan membawa struk ini', lebarKertas: 58, belanja: { hariData: 30, hariStok: 14, edBulan: 3 }, seedVersion: DEMO_SEED_VERSION });
   for (const a of ACCOUNTS) await put('accounts', { id: a.kode, ...a });
   for (const r of DEFAULT_ROLES) await put('roles', r);
-  await put('users', { id: 'u-owner', nama: 'Rina (Owner)', username: 'rina', pin: '9999', roles: [], extraPerms: [], revokedPerms: [], isOwner: true, aktif: true });
+  await put('users', { id: 'u-owner', nama: 'Rina', username: 'rina', pin: '9999', roles: [], extraPerms: [], revokedPerms: [], isOwner: true, aktif: true });
   await put('users', { id: 'u-dimas', nama: 'Dimas', username: 'dimas', pin: '2222', roles: ['apoteker'], extraPerms: [], revokedPerms: [], isOwner: false, aktif: true });
   await put('users', { id: 'u-sari', nama: 'Sari', username: 'sari', pin: '1111', roles: ['kasir'], extraPerms: [], revokedPerms: [], isOwner: false, aktif: true });
   await put('users', { id: 'u-andi', nama: 'Andi', username: 'andi', pin: '3333', roles: ['kasir', 'apoteker'], extraPerms: [], revokedPerms: ['purchase.create'], isOwner: false, aktif: true });

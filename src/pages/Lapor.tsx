@@ -98,7 +98,7 @@ export function Lapor({ path, onBack }: { path: string; onBack: () => void }) {
       {pid && <div className="form-grid">
         <label>Satuan<select value={unit?.id || ''} onChange={(e) => setUnitId(e.target.value)}>{pUnits.map((u) => <option key={u.id} value={u.id}>{u.nama}</option>)}</select></label>
         <label>Jumlah<input inputMode="numeric" value={qty || ''} onChange={(e) => setQty(Number(e.target.value.replace(/\D/g, '')) || 0)} /></label>
-        <label>Tanggal kedaluwarsa (ED) di kemasan, bila terlihat<input type="date" value={ed} onChange={(e) => setEd(e.target.value)} /></label>
+        <label>Tanggal kedaluwarsa di kemasan, bila terlihat<input type="date" value={ed} onChange={(e) => setEd(e.target.value)} /></label>
       </div>}
       <Photo label="Foto struk" value={fStruk} onChange={setFStruk} />
       <Photo label="Foto barang yang tidak tertulis di struk" value={fBarang} onChange={setFBarang} />

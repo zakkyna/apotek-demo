@@ -17,6 +17,9 @@ export type AppCtx = {
 };
 export const Ctx = createContext<AppCtx>(null as any);
 export const useApp = () => useContext(Ctx);
+/** PIN akun contoh, hanya ditampilkan selama belum diganti. */
+const DEMO_PIN: Record<string, string> = { Rina: '9999', Dimas: '2222', Sari: '1111', Andi: '3333' };
+export const demoPin = (u: any) => (u && DEMO_PIN[u.nama.split(' ')[0]] === u.pin ? u.pin : null);
 export const actorOf = (u: any) => ({ id: u.id, nama: u.nama });
 
 export function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
@@ -51,19 +54,19 @@ export function ApproveDialog({ perm, alasan, onDone }: { perm: string; alasan: 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     const u = users.find((x) => x.id === uid);
-    if (!u || u.pin !== pin) { setErr('PIN salah.'); return; }
+    if (!u || u.pin !== pin) { setErr('PIN salah'); return; }
     await logActivity({ id: u.id, nama: u.nama }, 'Persetujuan', `${permName(perm)} · ${alasan}`);
     onDone(u);
   };
-  void roles;
+  const contoh = demoPin(users.find((x) => x.id === uid));
   return (
-    <Modal title="Butuh persetujuan" onClose={() => onDone(null)}>
+    <Modal title="Perlu izin" onClose={() => onDone(null)}>
       <form onSubmit={submit} className="stack-f">
-        <p className="muted">{alasan}. Akun ini belum boleh melakukannya, jadi perlu PIN orang yang berhak ({permName(perm)}).</p>
-        <label>Siapa yang menyetujui?<select value={uid} onChange={(e) => setUid(e.target.value)}>{users.map((u) => <option key={u.id} value={u.id}>{u.nama}</option>)}</select></label>
+        <p>{alasan}</p>
+        <label>Minta izin ke<select value={uid} onChange={(e) => setUid(e.target.value)}>{users.map((u) => <option key={u.id} value={u.id}>{u.nama}</option>)}</select></label>
         <label>PIN<input type="password" inputMode="numeric" autoFocus value={pin} onChange={(e) => { setPin(e.target.value); setErr(''); }} /></label>
-        {err && <p className="err">{err}</p>}
-        <div className="row end"><button type="button" className="ghost" onClick={() => onDone(null)}>Batal</button><button className="primary">Setujui</button></div>
+        {err ? <p className="err">{err}</p> : contoh && <p className="muted small">PIN akun contoh: {contoh}</p>}
+        <div className="row end"><button type="button" className="ghost" onClick={() => onDone(null)}>Batal</button><button className="primary">Izinkan</button></div>
       </form>
     </Modal>
   );
@@ -74,7 +77,7 @@ export function Confirm({ title, text, onYes, onNo, danger, needReason, yesLabel
   return (
     <Modal title={title} onClose={onNo}>
       <p>{text}</p>
-      {needReason && <label>Tulis alasannya (wajib)<input autoFocus value={r} onChange={(e) => setR(e.target.value)} /></label>}
+      {needReason && <label>Alasan<input autoFocus value={r} onChange={(e) => setR(e.target.value)} /></label>}
       <div className="row end"><button className="ghost" onClick={onNo}>Batal</button><button className={danger ? 'danger' : 'primary'} disabled={needReason && !r.trim()} onClick={() => onYes(r.trim())}>{yesLabel || 'Ya, lanjutkan'}</button></div>
     </Modal>
   );
@@ -159,11 +162,6 @@ export function Fold({ title, open, children }: { title: string; open?: boolean;
   const m = useMobile();
   if (!m) return <section className="card stack-f"><h3>{title}</h3>{children}</section>;
   return <details className="card fold" open={open}><summary>{title}<Icon name="bawah" size={18} /></summary><div className="stack-f">{children}</div></details>;
-}
-
-/** Petunjuk singkat. Di HP disembunyikan di balik tombol i di bar atas, kecuali diberi "show". */
-export function Hint({ children, show }: { children: React.ReactNode; show?: boolean }) {
-  return <p className={'hint' + (show ? '' : ' info-src')}><Icon name="info" size={20} /><span>{children}</span></p>;
 }
 
 const ICONS: Record<string, string> = {

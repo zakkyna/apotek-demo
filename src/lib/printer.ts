@@ -23,7 +23,7 @@ const BT_SERVICES = ['000018f0-0000-1000-8000-00805f9b34fb', 'e7810a71-73ae-499d
 
 export async function connectBluetooth() {
   const nav: any = navigator;
-  if (!nav.bluetooth) throw new Error('Browser ini tidak mendukung Web Bluetooth. Pakai Chrome/Edge di PC atau Android.');
+  if (!nav.bluetooth) throw new Error('Bluetooth tidak bisa dipakai di sini. Buka aplikasi di Chrome.');
   const dev = await nav.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: BT_SERVICES });
   const server = await dev.gatt.connect();
   let ch: any = null;
@@ -31,7 +31,7 @@ export async function connectBluetooth() {
     for (const c of await s.getCharacteristics()) if (c.properties.write || c.properties.writeWithoutResponse) { ch = c; break; }
     if (ch) break;
   }
-  if (!ch) throw new Error('Printer tidak punya karakteristik tulis yang dikenali.');
+  if (!ch) throw new Error('Printer ini tidak cocok. Coba printer lain.');
   conn = {
     kind: 'bluetooth', name: dev.name || 'Printer Bluetooth',
     write: async (d) => { for (let i = 0; i < d.length; i += 100) { const part = d.slice(i, i + 100); ch.writeValueWithoutResponse ? await ch.writeValueWithoutResponse(part) : await ch.writeValue(part); } },
@@ -43,13 +43,13 @@ export async function connectBluetooth() {
 
 export async function connectUsb() {
   const nav: any = navigator;
-  if (!nav.usb) throw new Error('Browser ini tidak mendukung WebUSB. Pakai Chrome/Edge.');
+  if (!nav.usb) throw new Error('Kabel USB tidak bisa dipakai di sini. Buka aplikasi di Chrome.');
   const dev = await nav.usb.requestDevice({ filters: [] });
   await dev.open();
   if (dev.configuration === null) await dev.selectConfiguration(1);
   let ep: any = null, ifNum = 0;
   for (const itf of dev.configuration.interfaces) for (const alt of itf.alternates) for (const e of alt.endpoints) if (e.direction === 'out' && !ep) { ep = e; ifNum = itf.interfaceNumber; }
-  if (!ep) throw new Error('Endpoint printer USB tidak ditemukan.');
+  if (!ep) throw new Error('Printer ini tidak cocok. Coba printer lain.');
   await dev.claimInterface(ifNum);
   conn = { kind: 'usb', name: dev.productName || 'Printer USB', write: async (d) => { await dev.transferOut(ep.endpointNumber, d); } };
   emit();

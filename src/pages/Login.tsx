@@ -2,8 +2,8 @@ import React, { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, deviceCode } from '../db';
 import { logActivity } from '../lib/core';
+import { demoPin } from '../ui';
 
-const DEMO_PIN: Record<string, string> = { Rina: '9999', Dimas: '2222', Sari: '1111', Andi: '3333' };
 /** "Rina (Owner)" cukup ditulis "Rina": perannya sudah tercetak di bawah nama. */
 const shortName = (u: any) => u.nama.replace(/\s*\(.*\)\s*$/, '');
 
@@ -26,14 +26,14 @@ export function Login({ onLogin, online }: { onLogin: (id: string) => void; onli
   const roleText = (u: any) => (u.isOwner ? 'Pemilik' : (u.roles || []).map((r: string) => roles.find((x) => x.kode === r)?.nama || r).join(' + '));
 
   // Petunjuk PIN hanya untuk akun contoh yang PIN-nya belum diganti.
-  const contoh = sel && DEMO_PIN[sel.nama.split(' ')[0]] === sel.pin ? sel.pin : null;
+  const contoh = demoPin(sel);
 
   return (
     <div className={'login' + (sel ? ' pin-on' : '')}>
       <header className="sign">
-        <div className="sign-t"><span>Kasir dan catatan stok</span><span className={'net ' + (online ? 'on' : 'off')}>{online ? 'Online' : 'Offline, tetap bisa jualan'}</span></div>
+        <div className="sign-t"><span>Kasir dan catatan stok</span>{!online && <span className="net off">Tidak ada internet</span>}</div>
         <h1>{settings?.namaApotek || 'Apotek'}</h1>
-        <h2>{sel ? 'Masukkan PIN' : 'Siapa yang bertugas sekarang?'}</h2>
+        <h2>{sel ? 'Masukkan PIN' : 'Siapa Anda?'}</h2>
       </header>
       {!sel ? (
         <div className="cabinet">
