@@ -1,0 +1,35 @@
+# Versi cloud di VPS: aplikasi + Caddy (HTTPS otomatis dari Let's Encrypt).
+#   cd deploy && cp .env.contoh .env && nano .env && docker compose up -d --build
+services:
+  app:
+    build: ..
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      APOTEK_MODE: cloud
+      DATA_DIR: /data
+      PORT: 8080
+    volumes:
+      - ./data:/data            # apotek.db, logs/, backup/ — ikut di-backup ke luar VPS
+    expose:
+      - "8080"
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [app]
+    ports:
+      - "80:80"
+      - "443:443"
+    env_file: .env
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:

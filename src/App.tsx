@@ -1,0 +1,151 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db, store, memoryOnly, deviceCode } from './db';
+import { effectivePerms } from './lib/perms';
+import { logActivity } from './lib/core';
+import { Ctx, ApproveDialog, Icon, Cross, type AppCtx } from './ui';
+import { Login } from './pages/Login';
+import { Pos } from './pages/Pos';
+import { History } from './pages/History';
+import { Products } from './pages/Products';
+import { Racikan } from './pages/Racikan';
+import { Purchases } from './pages/Purchases';
+import { Payables } from './pages/Payables';
+import { Opname } from './pages/Opname';
+import { Members } from './pages/Members';
+import { Reports } from './pages/Reports';
+import { Beranda } from './pages/Home';
+import { Changes, Activity } from './pages/Logs';
+import { Users } from './pages/Users';
+import { Settings } from './pages/Settings';
+import { Watch } from './pages/Watch';
+import { Lapor } from './pages/Lapor';
+import { SyncChip } from './pages/SyncPanel';
+import { APP_MODE } from './platform/host';
+
+type Page = { key: string; label: string; short: string; icon: string; group: string; ok: (c: (p: string) => boolean, u: any) => boolean; C: React.FC };
+const PAGES: Page[] = [
+  { key: 'beranda', label: 'Beranda', short: 'Beranda', icon: 'home', group: 'Jualan', ok: (c, u) => !!u?.isOwner || c('report.view'), C: Beranda },
+  { key: 'kasir', label: 'Kasir', short: 'Kasir', icon: 'kasir', group: 'Jualan', ok: (c) => c('sale.create'), C: Pos },
+  { key: 'transaksi', label: 'Riwayat jualan', short: 'Riwayat', icon: 'struk', group: 'Jualan', ok: (c) => c('sale.create'), C: History },
+  { key: 'produk', label: 'Daftar barang & stok', short: 'Barang', icon: 'barang', group: 'Barang', ok: (c) => c('product.manage') || c('price.change'), C: Products },
+  { key: 'pembelian', label: 'Barang masuk', short: 'Masuk', icon: 'masuk', group: 'Barang', ok: (c) => c('purchase.create'), C: Purchases },
+  { key: 'racikan', label: 'Racikan', short: 'Racikan', icon: 'racik', group: 'Barang', ok: (c) => c('recipe.manage') || c('recipe.produce'), C: Racikan },
+  { key: 'opname', label: 'Hitung stok', short: 'Hitung', icon: 'hitung', group: 'Barang', ok: (c) => c('stock.opname'), C: Opname },
+  { key: 'laporan', label: 'Laporan uang', short: 'Laporan', icon: 'laporan', group: 'Uang', ok: (c) => c('report.view'), C: Reports },
+  { key: 'awas', label: 'Pengawasan kasir & stok', short: 'Awasi', icon: 'awas', group: 'Uang', ok: (c) => c('fraud.view'), C: Watch },
+  { key: 'utang', label: 'Utang ke distributor', short: 'Utang', icon: 'utang', group: 'Uang', ok: (c) => c('payable.pay'), C: Payables },
+  { key: 'member', label: 'Pelanggan & diskon', short: 'Pelanggan', icon: 'tag', group: 'Uang', ok: (c) => c('member.manage') || c('promo.manage'), C: Members },
+  { key: 'akun', label: 'Karyawan & izin', short: 'Karyawan', icon: 'kunci', group: 'Toko', ok: (c) => c('user.manage'), C: Users },
+  { key: 'perubahan', label: 'Riwayat perubahan', short: 'Perubahan', icon: 'riwayat', group: 'Toko', ok: (c) => c('log.view'), C: Changes },
+  { key: 'log', label: 'Catatan aktivitas', short: 'Aktivitas', icon: 'catatan', group: 'Toko', ok: (c) => c('log.view'), C: Activity },
+  { key: 'pengaturan', label: 'Pengaturan', short: 'Atur', icon: 'atur', group: 'Toko', ok: (_c, u) => !!u?.isOwner, C: Settings },
+];
+const GROUPS = ['Jualan', 'Barang', 'Uang', 'Toko'];
+
+
+/** Di layar HP, tabel ditampilkan sebagai kartu. Setiap sel diberi label dari judul kolomnya. */
+function labelTables(root: ParentNode) {
+  root.querySelectorAll('table').forEach((t) => {
+    const tb = t as HTMLTableElement;
+    if (tb.classList.contains('small') || tb.classList.contains('fin') || tb.classList.contains('keep')) return;
+    const heads = Array.from(tb.tHead?.rows[0]?.cells || []).map((c) => (c.textContent || '').trim());
+    const cols = heads.length || (tb.tBodies[0]?.rows[0]?.cells.length || 0);
+    tb.classList.toggle('cards', cols > 2);
+    tb.classList.toggle('nohead', !heads.length);
+    Array.from(tb.tBodies).forEach((b) => Array.from(b.rows).forEach((r) => {
+      let i = 0;
+      Array.from(r.cells).forEach((c) => {
+        const l = c.colSpan > 1 ? '' : (heads[i] || '');
+        if (c.getAttribute('data-label') !== l) c.setAttribute('data-label', l);
+        i += c.colSpan || 1;
+      });
+    }));
+  });
+}
+
+export default function App() {
+  useEffect(() => {
+    let raf = 0;
+    const run = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => labelTables(document)); };
+    run();
+    const mo = new MutationObserver(run);
+    mo.observe(document.body, { childList: true, subtree: true });
+    return () => { mo.disconnect(); cancelAnimationFrame(raf); };
+  }, []);
+  const [userId, setUserId] = useState<string | null>(() => store.get('sessionUser'));
+  const user = useLiveQuery(() => (userId ? db.users.get(userId) : Promise.resolve(null)), [userId]);
+  const roles = useLiveQuery(() => db.roles.toArray(), []) || [];
+  const settings = useLiveQuery(() => db.settings.get('main'), []) || ({} as any);
+  const [online, setOnline] = useState(navigator.onLine);
+  const [page, setPage] = useState(() => location.hash.replace('#', '') || '');
+  const [toastMsg, setToast] = useState<{ m: string; k: string } | null>(null);
+  const [appr, setAppr] = useState<{ perm: string; alasan: string; res: (u: any) => void } | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const tRef = useRef<any>();
+
+  useEffect(() => {
+    const on = () => setOnline(true), off = () => setOnline(false);
+    const h = () => setPage(location.hash.replace('#', ''));
+    window.addEventListener('online', on); window.addEventListener('offline', off); window.addEventListener('hashchange', h);
+    return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off); window.removeEventListener('hashchange', h); };
+  }, []);
+
+  const perms = useMemo(() => effectivePerms(user, roles), [user, roles]);
+  const can = useCallback((p: string) => perms.has(p), [perms]);
+  const toast = useCallback((m: string, k: 'ok' | 'err' = 'ok') => { setToast({ m, k }); clearTimeout(tRef.current); tRef.current = setTimeout(() => setToast(null), 3500); }, []);
+  const go = useCallback((p: string) => { try { location.hash = p; } catch { /* frame */ } setPage(p); setMenuOpen(false); }, []);
+  const approve = useCallback((perm: string, alasan: string) => {
+    if (perms.has(perm)) return Promise.resolve(user);
+    return new Promise<any>((res) => setAppr({ perm, alasan, res }));
+  }, [perms, user]);
+  const logout = useCallback(async () => {
+    if (user) await logActivity({ id: user.id, nama: user.nama }, 'Keluar', `Perangkat ${deviceCode()}`);
+    store.del('sessionUser'); setUserId(null);
+  }, [user]);
+
+  // Halaman lapor dari QR struk: dibuka pelanggan, tanpa login.
+  if (page.startsWith('lapor/')) return <Lapor path={page} onBack={() => go('')} />;
+  if (!userId || user === null) return <Login onLogin={(id) => { store.set('sessionUser', id); setUserId(id); }} online={online} />;
+  if (user === undefined) return <p className="pad">Sebentar, sedang membuka…</p>;
+
+  const visible = PAGES.filter((p) => p.ok(can, user));
+  const cur = visible.find((p) => p.key === page.split('/')[0]) || visible[0];
+  const ctx: AppCtx = { user, perms, roles, settings, online, can, approve, toast, go, logout, page };
+  const bottomKeys = user.isOwner ? ['beranda', 'kasir', 'laporan', 'produk'] : ['beranda', 'kasir', 'transaksi', 'produk'];
+  const bottom = visible.filter((p) => bottomKeys.includes(p.key)).slice(0, 4);
+
+  return (
+    <Ctx.Provider value={ctx}>
+      <div className="shell">
+        <header className="top">
+          <button className="ghost icon menu-btn" onClick={() => setMenuOpen((v) => !v)} aria-label="Buka menu"><Icon name="menu" /></button>
+          <div className="brand"><span className="logo"><Cross /></span><b>{settings.namaApotek || 'Apotek'}</b></div>
+          <span className={'net ' + (online ? 'on' : 'off')} title={online ? 'Terhubung ke internet' : 'Tidak ada internet'}><span>{online ? 'Online' : 'Offline'}</span></span>
+          {APP_MODE === 'app' && <SyncChip />}
+          <span className="who">{user.nama}<small>{user.isOwner ? 'Pemilik' : (user.roles || []).map((r: string) => roles.find((x) => x.kode === r)?.nama || r).join(' + ')}</small></span>
+          <button className="ghost" onClick={logout} title="Keluar dari akun ini"><Icon name="keluar" size={20} /><span className="hide-s">Keluar</span></button>
+        </header>
+        {!online && <div className="offline-bar" role="status"><Icon name="awan" size={26} /><div><b>Sedang tidak ada internet</b>Tetap bisa jualan dan cetak struk. Data disimpan di perangkat ini dan dikirim saat internet kembali.</div></div>}
+        {memoryOnly && <div className="notice">Halaman pratinjau ini tidak mengizinkan penyimpanan, jadi data demo hilang saat halaman ditutup. Di Chrome atau Edge biasa, data tersimpan di perangkat.</div>}
+        <div className="body">
+          <nav className={'side' + (menuOpen ? ' open' : '')} aria-label="Menu utama">
+            {GROUPS.map((g) => {
+              const items = visible.filter((p) => p.group === g);
+              if (!items.length) return null;
+              return <React.Fragment key={g}><p className="nav-h">{g}</p>{items.map((p) => <button key={p.key} className={p === cur ? 'act' : ''} aria-current={p === cur ? 'page' : undefined} onClick={() => go(p.key)}><Icon name={p.icon} size={20} />{p.label}</button>)}</React.Fragment>;
+            })}
+            <p className="dev">Perangkat ini: {deviceCode()}</p>
+          </nav>
+          <main className="main" onClick={() => menuOpen && setMenuOpen(false)}>{cur ? <cur.C /> : <p className="pad">Akun ini belum diberi izin apa pun. Minta pemilik apotek mengaturnya di menu Karyawan &amp; izin.</p>}</main>
+        </div>
+        <nav className="bottom" aria-label="Menu cepat">
+          {bottom.map((p) => <button key={p.key} className={p === cur ? 'act' : ''} onClick={() => go(p.key)}><Icon name={p.icon} />{p.short}</button>)}
+          <button className={menuOpen ? 'act' : ''} onClick={() => setMenuOpen((v) => !v)}><Icon name="lain" />Lainnya</button>
+        </nav>
+        {toastMsg && <div className={'toast ' + toastMsg.k} role="status">{toastMsg.m}</div>}
+        {appr && <ApproveDialog perm={appr.perm} alasan={appr.alasan} onDone={(u) => { appr.res(u); setAppr(null); }} />}
+      </div>
+    </Ctx.Provider>
+  );
+}

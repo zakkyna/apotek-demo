@@ -1,0 +1,8 @@
+{
+  "compilerOptions": {
+    "target": "ES2022", "module": "NodeNext", "moduleResolution": "NodeNext",
+    "allowJs": true, "checkJs": true, "noEmit": true, "strict": false, "skipLibCheck": true,
+    "types": ["node"]
+  },
+  "include": ["server/**/*.mjs", "shared/**/*.mjs", "tools/**/*.mjs", "desktop/**/*.mjs", "desktop/**/*.cjs"]
+}

@@ -1,0 +1,111 @@
+import React, { useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db, put } from '../db';
+import { useApp, actorOf, Modal, Badge } from '../ui';
+import { PERMS, effectivePerms, permName } from '../lib/perms';
+import { logActivity, logChange, changeCollector } from '../lib/core';
+
+export function Users() {
+  const { user, toast, can, go } = useApp();
+  const users = useLiveQuery(() => db.users.toArray(), []) || [];
+  const roles = useLiveQuery(() => db.roles.toArray(), []) || [];
+  const [ed, setEd] = useState<any>(null);
+  const [handover, setHandover] = useState(false);
+  const save = async () => {
+    if (!ed.nama?.trim()) return toast('Isi nama', 'err');
+    if (!/^\d{4}$/.test(ed.pin || '')) return toast('PIN harus 4 angka', 'err');
+    if (users.some((u) => u.id !== ed.id && u.pin === ed.pin)) return toast('PIN sudah dipakai akun lain', 'err');
+    const old = ed.id ? await db.users.get(ed.id) : null;
+    const r = await put('users', { ...ed, username: ed.username || ed.nama.toLowerCase().replace(/\s+/g, '') });
+    const a = actorOf(user);
+    const L = (x: string[]) => (x || []).join(', ') || '–';
+    const col = changeCollector(a);
+    if (old) {
+      await col.log('akun', r.id, r.nama, 'nama', old.nama, r.nama);
+      await col.log('akun', r.id, r.nama, 'peran', L(old.roles), L(r.roles));
+      await col.log('akun', r.id, r.nama, 'izin tambahan', L((old.extraPerms || []).map(permName)), L((r.extraPerms || []).map(permName)));
+      await col.log('akun', r.id, r.nama, 'izin dicabut', L((old.revokedPerms || []).map(permName)), L((r.revokedPerms || []).map(permName)));
+      await col.log('akun', r.id, r.nama, 'aktif', old.aktif ? 'ya' : 'tidak', r.aktif ? 'ya' : 'tidak');
+      if (old.pin !== r.pin) await col.log('akun', r.id, r.nama, 'PIN', '****', '**** (diganti)');
+    } else await col.log('akun', r.id, r.nama, 'dibuat', null, L(r.roles));
+    await logActivity(a, old ? 'Ubah akun' : 'Tambah akun', r.nama, { perubahan: col.list, akunId: r.id });
+    toast('Akun tersimpan'); setEd(null);
+  };
+  return (
+    <div className="page">
+      <div className="page-h"><h1>Karyawan &amp; izin</h1><div className="row">{user.isOwner && <button className="ghost" onClick={() => setHandover(true)}>Serahkan kepemilikan</button>}<button className="primary" onClick={() => setEd({ nama: '', pin: '', roles: ['kasir'], extraPerms: [], revokedPerms: [], isOwner: false, aktif: true })}>Tambah akun</button></div></div>
+      <p className="page-sub">Setiap karyawan masuk dengan PIN sendiri. Satu orang boleh punya beberapa peran (misalnya kasir sekaligus apoteker), dan izinnya bisa ditambah atau dikurangi per orang. Pemilik hanya satu dan boleh melakukan semuanya.</p>
+      <div className="scroll"><table>
+        <thead><tr><th>Nama</th><th>Peran</th><th>Izin khusus</th><th>Status</th><th></th></tr></thead>
+        <tbody>{users.map((u) => <tr key={u.id}>
+          <td>{u.nama}</td>
+          <td>{u.isOwner ? <Badge tone="blue">Owner</Badge> : u.roles.map((r: string) => <Badge key={r}>{roles.find((x) => x.kode === r)?.nama || r}</Badge>)}</td>
+          <td className="small">{u.extraPerms.map((p: string) => <div key={p}>+ {permName(p)}</div>)}{u.revokedPerms.map((p: string) => <div key={p} className="err">− {permName(p)}</div>)}</td>
+          <td>{u.aktif ? <Badge tone="green">Aktif</Badge> : <Badge>Nonaktif</Badge>}</td>
+          <td><div className="row">{can('log.view') && <button className="ghost" onClick={() => go('log/' + u.id)}>Aktivitas</button>}{!u.isOwner && <button className="ghost" onClick={() => setEd(JSON.parse(JSON.stringify(u)))}>Ubah</button>}</div></td>
+        </tr>)}</tbody>
+      </table></div>
+      <h3>Izin per peran</h3>
+      <div className="scroll"><table className="small"><thead><tr><th>Izin</th>{roles.map((r) => <th key={r.id}>{r.nama}</th>)}<th>Pemilik</th></tr></thead>
+        <tbody>{PERMS.map((p) => <tr key={p.kode}><td>{p.nama}</td>{roles.map((r) => <td key={r.id}>{r.perms.includes(p.kode) ? '✓' : ''}</td>)}<td>✓</td></tr>)}</tbody></table></div>
+      {ed && <EditUser ed={ed} setEd={setEd} roles={roles} onSave={save} />}
+      {handover && <Handover users={users.filter((u) => !u.isOwner && u.aktif)} onClose={() => setHandover(false)} />}
+    </div>
+  );
+}
+
+function EditUser({ ed, setEd, roles, onSave }: any) {
+  const base = effectivePerms({ ...ed, extraPerms: [], revokedPerms: [] }, roles);
+  const eff = effectivePerms(ed, roles);
+  const toggle = (k: string) => {
+    if (base.has(k)) setEd({ ...ed, revokedPerms: eff.has(k) ? [...ed.revokedPerms, k] : ed.revokedPerms.filter((x: string) => x !== k) });
+    else setEd({ ...ed, extraPerms: eff.has(k) ? ed.extraPerms.filter((x: string) => x !== k) : [...ed.extraPerms, k] });
+  };
+  const toggleRole = (k: string, on: boolean) => {
+    const rs = on ? [...ed.roles, k] : ed.roles.filter((x: string) => x !== k);
+    setEd({ ...ed, roles: rs, extraPerms: [], revokedPerms: [] });
+  };
+  return (
+    <Modal title={ed.id ? `Ubah akun ${ed.nama}` : 'Tambah akun'} onClose={() => setEd(null)} wide>
+      <div className="form-grid">
+        <label>Nama<input value={ed.nama} onChange={(e) => setEd({ ...ed, nama: e.target.value })} autoFocus /></label>
+        <label>PIN (4 angka)<input value={ed.pin} inputMode="numeric" maxLength={4} onChange={(e) => setEd({ ...ed, pin: e.target.value.replace(/\D/g, '') })} /></label>
+      </div>
+      <div className="row wrap"><b>Peran:</b>{roles.map((r: any) => <label key={r.id} className="check"><input type="checkbox" checked={ed.roles.includes(r.kode)} onChange={(e) => toggleRole(r.kode, e.target.checked)} /> {r.nama}</label>)}</div>
+      <p className="muted small">Centang izin yang boleh dilakukan orang ini. Yang berbeda dari bawaan perannya ditandai biru.</p>
+      <div className="perm-grid">{PERMS.map((p) => {
+        const on = eff.has(p.kode), changed = on !== base.has(p.kode);
+        return <label key={p.kode} className={'check' + (changed ? ' changed' : '')}><input type="checkbox" checked={on} onChange={() => toggle(p.kode)} /> {p.nama}{changed && <Badge tone={on ? 'blue' : 'red'}>{on ? 'tambahan' : 'dicabut'}</Badge>}</label>;
+      })}</div>
+      <label className="check"><input type="checkbox" checked={ed.aktif} onChange={(e) => setEd({ ...ed, aktif: e.target.checked })} /> Akun aktif</label>
+      <div className="row end"><button className="ghost" onClick={() => setEd(null)}>Batal</button><button className="primary" onClick={onSave}>Simpan</button></div>
+    </Modal>
+  );
+}
+
+function Handover({ users, onClose }: { users: any[]; onClose: () => void }) {
+  const { user, toast, logout } = useApp();
+  const [to, setTo] = useState(users[0]?.id || '');
+  const [pin, setPin] = useState('');
+  const go = async () => {
+    const me = await db.users.get(user.id);
+    if (me.pin !== pin) return toast('PIN pemilik salah', 'err');
+    const target = await db.users.get(to);
+    await db.transaction('rw', db.tables, async () => {
+      await put('users', { ...me, isOwner: false, roles: ['apoteker'] });
+      await put('users', { ...target, isOwner: true, roles: [], extraPerms: [], revokedPerms: [] });
+      const c = await logChange(actorOf(user), 'akun', target.id, target.nama, 'owner', me.nama, target.nama);
+      await logActivity(actorOf(user), 'Serahkan kepemilikan', `${me.nama} → ${target.nama}`, { perubahan: c ? [c] : [] });
+    });
+    toast(`Owner sekarang ${target.nama}. Silakan masuk lagi.`);
+    logout();
+  };
+  return (
+    <Modal title="Serahkan kepemilikan" onClose={onClose}>
+      <p>Hanya ada satu owner. Setelah diserahkan, akun Anda menjadi Apoteker dan owner baru memegang semua izin.</p>
+      <label>Pemilik baru<select value={to} onChange={(e) => setTo(e.target.value)}>{users.map((u) => <option key={u.id} value={u.id}>{u.nama}</option>)}</select></label>
+      <label>PIN pemilik sekarang<input type="password" inputMode="numeric" value={pin} onChange={(e) => setPin(e.target.value)} /></label>
+      <div className="row end"><button className="ghost" onClick={onClose}>Batal</button><button className="danger" disabled={!to || pin.length < 4} onClick={go}>Serahkan</button></div>
+    </Modal>
+  );
+}

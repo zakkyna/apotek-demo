@@ -1,0 +1,95 @@
+{
+  "name": "apotek-prototype",
+  "productName": "Apotek Kasir",
+  "private": true,
+  "version": "0.2.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "dev:app": "vite --mode app",
+    "typecheck": "tsc --noEmit -p . && tsc -p tsconfig.server.json",
+    "test": "vitest run",
+    "check": "npm run typecheck && npm run test",
+    "build": "tsc --noEmit && vite build",
+    "build:app": "npm run check && vite build --mode app --outDir dist-app",
+    "preview": "vite preview --host",
+    "server": "node server/cli.mjs --mode lan",
+    "server:cloud": "node server/cli.mjs --mode cloud",
+    "desktop:dev": "npm run build:app && electron .",
+    "desktop:dist": "npm run build:app && electron-builder",
+    "desktop:dist:win": "npm run build:app && electron-builder --win",
+    "desktop:dist:mac": "npm run build:app && electron-builder --mac",
+    "desktop:dist:linux": "npm run build:app && electron-builder --linux",
+    "license:keygen": "node tools/license/keygen.mjs",
+    "license:issue": "node tools/license/issue.mjs"
+  },
+  "dependencies": {
+    "@fontsource/atkinson-hyperlegible": "^5.3.1",
+    "dexie": "^4.4.7",
+    "dexie-react-hooks": "^4.4.0",
+    "fake-indexeddb": "^6.2.9",
+    "jsbarcode": "^3.12.3",
+    "qrcode-generator": "^2.0.4",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/react": "^18.3.32",
+    "@types/react-dom": "^18.3.7",
+    "@vitejs/plugin-react": "^5.2.0",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.8",
+    "vite-plugin-singlefile": "^2.3.4",
+    "vitest": "^3.2.7"
+  },
+  "description": "Sistem kasir apotek: demo, aplikasi desktop, mini server dan cloud",
+  "main": "desktop/main.mjs",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "build": {
+    "appId": "id.apotek.kasir",
+    "productName": "Apotek Kasir",
+    "directories": {
+      "output": "release",
+      "buildResources": "desktop/build"
+    },
+    "files": [
+      "desktop/main.mjs",
+      "desktop/preload.cjs",
+      "server/**/*",
+      "shared/**/*",
+      "dist-app/**/*",
+      "package.json",
+      "!server/**/*.test.*"
+    ],
+    "asar": true,
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "category": "public.app-category.business"
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Office"
+    },
+    "executableName": "apotek-kasir"
+  },
+  "author": "Jek"
+}

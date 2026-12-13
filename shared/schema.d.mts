@@ -1,0 +1,5 @@
+export declare const TABLES: Record<string, string>;
+export declare const TABLES_V2: Record<string, string>;
+export declare const TABLES_V3: Record<string, string>;
+export declare const TABLES_V4: Record<string, string>;
+export declare const TABLE_NAMES: string[];

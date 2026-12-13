@@ -1,0 +1,10 @@
+{
+  "name": "Apotek Barokah",
+  "short_name": "Apotek Barokah",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#0b4f8a",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

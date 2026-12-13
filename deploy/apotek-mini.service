@@ -1,0 +1,16 @@
+# Mini server di PC/mini PC Linux di apotek (tanpa Docker).
+#   sudo cp deploy/apotek-mini.service /etc/systemd/system/ && sudo systemctl enable --now apotek-mini
+[Unit]
+Description=Server induk apotek (mini server)
+After=network-online.target
+
+[Service]
+User=apotek
+WorkingDirectory=/opt/apotek
+Environment=APOTEK_MODE=lan DATA_DIR=/var/lib/apotek PORT=5180 HOST=0.0.0.0
+ExecStart=/usr/bin/node --disable-warning=ExperimentalWarning server/cli.mjs
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
