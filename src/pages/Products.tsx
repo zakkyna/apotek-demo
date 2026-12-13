@@ -38,7 +38,7 @@ export function Products() {
             {rows.map(({ p, st, edNear, expired, low, soon }) => (
               <tr key={p.id}>
                 <td><b>{p.nama}</b> {p.tipe === 'racikan' && <Badge tone="blue">Racikan</Badge>}</td>
-                <td>{p.sku}</td>
+                <td style={{ whiteSpace: 'nowrap' }}>{p.sku}</td>
                 <td>{stockText(st, cat.unitsOf(p.id))} {low && <Badge tone="amber">Hampir habis</Badge>}</td>
                 <td className="small">{cat.unitsOf(p.id).map((u) => `${u.nama} ${rp(u.hargaJual)}`).join(' · ')}</td>
                 <td>{edNear || '-'} {soon && <Badge tone="amber">{daysUntil(edNear)} hari lagi</Badge>} {expired > 0 && <Badge tone="red">{num(expired)} pcs sudah kedaluwarsa</Badge>}</td>

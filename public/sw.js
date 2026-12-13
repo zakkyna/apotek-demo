@@ -1,5 +1,5 @@
 // Service worker sederhana: app shell cache-first, supaya aplikasi tetap terbuka saat offline.
-const CACHE = 'apotek-pos-v6';
+const CACHE = 'apotek-pos-v7';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon.svg'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

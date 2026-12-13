@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, put } from '../db';
-import { useApp, actorOf, Modal, MoneyInput, Badge, Icon, Hint } from '../ui';
+import { useApp, actorOf, Modal, MoneyInput, Badge, Icon, Hint, Gol } from '../ui';
 import { rp, num, ymd, tgl } from '../lib/fmt';
 import { priceCart, promoActive, type CartLine } from '../lib/pricing';
 import { createSale, METODE, logActivity } from '../lib/core';
@@ -216,8 +216,8 @@ function PosMain({ shift }: { shift: any }) {
             const ed = (cat.byProd[p.id] || []).find((b) => b.ed >= ymd(Date.now()))?.ed;
             return (
               <div key={p.id} className={'card prod' + (st <= 0 ? ' out' : '')}>
-                <div className="prod-h"><b>{p.nama}</b>{p.tipe === 'racikan' && <Badge tone="blue">Racikan</Badge>}{p.golongan === 'Keras' && <Badge tone="red">Obat keras</Badge>}</div>
-                <small className="muted">{st > 0 ? <>Sisa {stockText(st, us)}{ed ? ` · ED ${tgl(ed)}` : ''}</> : 'Stok habis'}</small>
+                <div className="prod-h"><b>{p.nama}</b><Gol g={p.golongan} /></div>
+                <div className="prod-m">{st > 0 ? <><span>Sisa {stockText(st, us)}</span>{ed && <span>ED {tgl(ed)}</span>}</> : <span>Stok habis</span>}{p.tipe === 'racikan' && <span>Racikan</span>}</div>
                 <div className="units">
                   {us.map((u) => (
                     <button key={u.id} disabled={!check && st < u.isiPcs} onClick={() => (check ? setCheck(u) : add(u))}>
@@ -242,7 +242,7 @@ function PosMain({ shift }: { shift: any }) {
           {!cart.length && <div className="empty"><b>Belum ada barang</b><span>Barang yang dipilih akan muncul di sini, seperti di struk.</span></div>}
           {priced.lines.map((l) => (
             <div key={l.key} className="line">
-              <div className="line-t"><b>{l.nama}</b><small className="muted">{l.unitNama} · {rp(l.hargaSatuan)}</small></div>
+              <div className="line-t"><b>{l.nama}</b><small className="muted">{rp(l.hargaSatuan)} / {l.unitNama}</small></div>
               <div className="line-q">
                 <button onClick={() => setQty(l.key, l.qty - 1)} aria-label={l.qty <= 1 ? 'Hapus dari belanjaan' : 'Kurangi'}>{l.qty <= 1 ? <Icon name="silang" size={18} /> : '−'}</button>
                 <QtyInput value={l.qty} onCommit={(n) => setQty(l.key, n)} />
@@ -255,7 +255,7 @@ function PosMain({ shift }: { shift: any }) {
         </div>
         <div className="cart-f">
           <div className="cart-opts">
-            <button className={member ? 'on' : ''} onClick={() => (member ? setMemberId(null) : setMemberPick(true))} title={member ? 'Ketuk untuk melepas member' : 'Pilih pelanggan member'}>{member ? `${member.nama} · ${mtype?.diskonPersen}% (lepas)` : 'Pelanggan member?'}</button>
+            <button className={member ? 'on' : ''} onClick={() => (member ? setMemberId(null) : setMemberPick(true))} title={member ? 'Ketuk untuk melepas member' : 'Pilih pelanggan member'}>{member ? `${member.nama}, ${mtype?.diskonPersen}% (lepas)` : 'Pelanggan member?'}</button>
             <button className={manualPromo || diskonManual ? 'on' : ''} onClick={() => setDiscDlg(true)}>{manualPromo || diskonManual ? 'Diskon dipakai' : 'Beri diskon'}</button>
           </div>
           <dl className="sum">
@@ -340,7 +340,7 @@ function PayDialog({ total, onPay, onClose }: { total: number; onPay: (m: string
   const ok = m !== 'tunai' || d >= total;
   return (
     <Modal title="Pembayaran" onClose={onClose}>
-      <div className="total-box"><span>Yang harus dibayar</span><b>{rp(total)}</b></div>
+      <div className="etiket total-box"><span>Yang harus dibayar</span><b>{rp(total)}</b></div>
       <p className="muted small" style={{ margin: '0 0 4px' }}>Pelanggan bayar pakai apa?</p>
       <div className="methods">{METODE.map((x) => <button key={x.kode} className={m === x.kode ? 'primary' : ''} aria-pressed={m === x.kode} onClick={() => setM(x.kode)}>{x.nama}<small>{METODE_INFO[x.kode]}</small></button>)}</div>
       {m === 'tunai' ? (

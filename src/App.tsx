@@ -123,7 +123,7 @@ export default function App() {
           <div className="brand"><span className="logo"><Cross /></span><b>{settings.namaApotek || 'Apotek'}</b></div>
           <span className={'net ' + (online ? 'on' : 'off')} title={online ? 'Terhubung ke internet' : 'Tidak ada internet'}><span>{online ? 'Online' : 'Offline'}</span></span>
           {APP_MODE === 'app' && <SyncChip />}
-          <span className="who">{user.nama}<small>{user.isOwner ? 'Pemilik' : (user.roles || []).map((r: string) => roles.find((x) => x.kode === r)?.nama || r).join(' + ')}</small></span>
+          <span className="who">{user.nama.replace(/\s*\(.*\)\s*$/, '')}<small>{user.isOwner ? 'Pemilik' : (user.roles || []).map((r: string) => roles.find((x) => x.kode === r)?.nama || r).join(' + ')}</small></span>
           <button className="ghost" onClick={logout} title="Keluar dari akun ini"><Icon name="keluar" size={20} /><span className="hide-s">Keluar</span></button>
         </header>
         {!online && <div className="offline-bar" role="status"><Icon name="awan" size={26} /><div><b>Sedang tidak ada internet</b>Tetap bisa jualan dan cetak struk. Data disimpan di perangkat ini dan dikirim saat internet kembali.</div></div>}

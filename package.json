@@ -24,7 +24,8 @@
     "license:issue": "node tools/license/issue.mjs"
   },
   "dependencies": {
-    "@fontsource/atkinson-hyperlegible": "^5.3.1",
+    "@fontsource-variable/source-sans-3": "^5.3.2",
+    "@fontsource/gloock": "^5.3.1",
     "dexie": "^4.4.7",
     "dexie-react-hooks": "^4.4.0",
     "fake-indexeddb": "^6.2.9",

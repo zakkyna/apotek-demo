@@ -1,19 +1,19 @@
 import React, { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db';
-import { useApp, useAsync, Hint } from '../ui';
+import { useApp, useAsync, Hint, Icon } from '../ui';
 import { rp, tgl, ymd, addDays, daysUntil } from '../lib/fmt';
 import { balances } from '../lib/core';
 import { buyCfg } from '../lib/buy';
 import { PERIODS, periodOf, kpi, change, dailySeries, hourly, payMix, topProducts, plFromBalances, byGroup, monthly } from '../lib/report';
 import { metodeNama } from '../lib/core';
 import { usePrinter } from './Receipt';
-import { TodayOwner, Attention, salamNow } from './Home';
+import { TodayOwner, Attention, hariIni } from './Home';
 import { SalesChart, HourChart, HBars, StackBar, Delta, rpShort } from '../charts';
 
 /** Beranda pemilik: yang perlu ditindak hari ini di atas, lalu angka, grafik, dan kesehatan usaha. */
 export function Owner() {
-  const { settings, go, user } = useApp();
+  const { settings, go } = useApp();
   const [pk, setPk] = useState('30');
   const p = periodOf(pk);
   const sales = useLiveQuery(() => db.sales.toArray(), []) || [];
@@ -61,6 +61,7 @@ export function Owner() {
     { done: sales.length > 0, t: 'Coba jualan pertama', d: 'Buka shift lalu catat satu penjualan', to: 'kasir' },
   ];
   const nDone = steps.filter((x) => x.done).length;
+  const iNext = Math.max(0, steps.findIndex((x) => !x.done));
   const closeSetup = () => { try { localStorage.setItem('apotek.setupHidden', '1'); } catch { /* abaikan */ } setHideSetup(true); };
 
   // Kegiatan yang perlu diurus: utang jatuh tempo dan surat pesanan yang belum datang.
@@ -71,15 +72,14 @@ export function Owner() {
 
   return (
     <div className="page owner-page">
-      <div className="hello"><div><h1>{salamNow()}, {user.nama.split(' ')[0].replace(/[()]/g, '')}</h1><p>{new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} · {settings.namaApotek || 'Apotek'}</p></div></div>
+      <div className="hello"><h1>{hariIni()}</h1></div>
+      <TodayOwner />
 
       {!hideSetup && nDone < steps.length && <section className="setup" aria-label="Langkah awal">
-        <div className="setup-h"><h2>Langkah awal apotek</h2><span className="muted small">{nDone} dari {steps.length} selesai</span></div>
-        <div className="meter"><i style={{ width: `${(nDone / steps.length) * 100}%` }} /></div>
-        <ol>{steps.map((x, i) => <li key={i} className={x.done ? 'done' : ''}><button onClick={() => go(x.to)}><span className="tick">{x.done ? '✓' : i + 1}</span><span><b>{x.t}</b><small>{x.d}</small></span></button></li>)}</ol>
-        <div className="row end"><button className="ghost" onClick={closeSetup}>Sembunyikan daftar ini</button></div>
+        <div className="setup-h"><span>Persiapan apotek, {nDone} dari {steps.length} selesai. Berikutnya: <b>{steps[iNext].t.toLowerCase()}</b></span>
+          <button onClick={() => go(steps[iNext].to)}>Kerjakan</button><button className="ghost" onClick={closeSetup}>Sembunyikan</button></div>
+        <details><summary>Lihat semua langkah</summary><ol>{steps.map((x, i) => <li key={i} className={x.done ? 'done' : ''}><button onClick={() => go(x.to)}><span className="tick">{x.done ? <Icon name="cek" size={18} /> : i + 1}</span><span><b>{x.t}</b><small>{x.d}</small></span></button></li>)}</ol></details>
       </section>}
-      <TodayOwner compact />
       <h2 className="sec-h">Perlu ditindak</h2>
       <Attention showUtang={false}>
         <section className="card">
@@ -97,7 +97,7 @@ export function Owner() {
         <div className="seg" role="group" aria-label="Pilih periode">{PERIODS.map(([key, l]) => <button key={key} className={pk === key ? 'act' : ''} aria-pressed={pk === key} onClick={() => setPk(key)}>{l}</button>)}</div>
       </div>
       <div className="kpis">
-        <div className="kpi hero"><span>Penjualan</span><b>{rp(k.omzet)}</b><Delta v={change(k.omzet, kp.omzet)} /><small>dibanding {p.days} hari sebelumnya</small></div>
+        <div className="kpi"><span>Penjualan</span><b>{rp(k.omzet)}</b><Delta v={change(k.omzet, kp.omzet)} /><small>dibanding {p.days} hari sebelumnya</small></div>
         <div className="kpi"><span>Laba kotor</span><b>{rp(k.laba)}</b><Delta v={change(k.laba, kp.laba)} /><small>margin {(k.margin * 100).toLocaleString('id-ID', { maximumFractionDigits: 1 })}% dari penjualan</small></div>
         <div className="kpi"><span>Laba bersih</span><b className={pl.laba < 0 ? 'neg' : ''}>{rp(pl.laba)}</b><Delta v={change(pl.laba, plPrev.laba)} /><small>setelah biaya {rpShort(pl.beban)} dan selisih stok</small></div>
         <div className="kpi"><span>Transaksi</span><b>{k.n.toLocaleString('id-ID')}</b><Delta v={change(k.n, kp.n)} /><small>rata-rata {rp(k.rata)} per struk</small></div>
@@ -108,7 +108,7 @@ export function Owner() {
         {k.n ? <SalesChart data={series} /> : <p className="muted">Belum ada penjualan di periode ini. Grafik muncul setelah ada transaksi di kasir.</p>}
       </section>
 
-      <div className="grid2">
+      <div className="grid2 lead">
         <section className="panel">
           <div className="panel-h"><h2>Jam ramai</h2></div>
           {k.n ? <><HourChart hours={hrs} /><p className="small muted">Paling ramai pukul {peak}.00 sampai {peak + 1}.00. Pastikan ada cukup kasir di jam ini.</p></> : <p className="muted small">Belum ada data.</p>}
@@ -136,7 +136,7 @@ export function Owner() {
         <section className="panel"><div className="panel-h"><h2>Penjualan per golongan</h2></div><HBars tone="c3" items={groups.map((g) => ({ label: g.label, value: g.value, sub: k.omzet ? `${Math.round((g.value / k.omzet) * 100)}% dari penjualan` : undefined }))} /></section>
         <section className="panel">
           <div className="panel-h"><h2>Transaksi terakhir</h2><button className="ghost" onClick={() => go('transaksi')}>Semua transaksi</button></div>
-          {recent.length ? <ul className="agenda">{recent.map((x) => <li key={x.id}><span className="when"><b>{new Date(x.createdAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}</b><small>{tgl(x.createdAt).split(' ').slice(0, 2).join(' ')}</small></span><span className="grow"><b className={x.status === 'void' ? 'void' : ''}>{rp(x.total)}</b><div className="muted small">{x.noStruk} · {x.kasirNama} · {metodeNama(x.metodeBayar)}{x.memberNama ? ` · ${x.memberNama}` : ''}{x.status === 'void' ? ' · dibatalkan' : ''}</div></span></li>)}</ul> : <p className="muted small">Belum ada transaksi. Mulai dari menu Kasir.</p>}
+          {recent.length ? <ul className="agenda">{recent.map((x) => <li key={x.id}><span className="when t"><b>{new Date(x.createdAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}</b><small>{tgl(x.createdAt).split(' ').slice(0, 2).join(' ')}</small></span><span className="grow"><b className={x.status === 'void' ? 'void' : ''}>{rp(x.total)}</b><div className="muted small">{metodeNama(x.metodeBayar)}, kasir {x.kasirNama}{x.memberNama ? `, member ${x.memberNama}` : ''}{x.status === 'void' ? ', dibatalkan' : ''}<br />{x.noStruk}</div></span></li>)}</ul> : <p className="muted small">Belum ada transaksi. Mulai dari menu Kasir.</p>}
         </section>
       </div>
 

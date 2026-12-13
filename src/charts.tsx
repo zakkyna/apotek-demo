@@ -34,7 +34,7 @@ function niceMax(v: number) {
 }
 
 /** Penjualan per hari (area) dan laba per hari (garis). Ketuk atau arahkan kursor untuk melihat angka harinya. */
-export function SalesChart({ data, height = 230 }: { data: Day[]; height?: number }) {
+export function SalesChart({ data, height = 280 }: { data: Day[]; height?: number }) {
   const [ref, w] = useWidth<HTMLDivElement>();
   const [hi, setHi] = useState<number | null>(null);
   const padL = 46, padR = 10, padT = 12, padB = 26;
@@ -60,10 +60,9 @@ export function SalesChart({ data, height = 230 }: { data: Day[]; height?: numbe
     <div className="chart" ref={ref}>
       <div className="legend"><span className="k k-omzet">Penjualan</span><span className="k k-laba">Laba kotor</span></div>
       <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Grafik penjualan per hari, total ${rp(total)}`} onPointerMove={onMove} onPointerDown={onMove} onPointerLeave={() => setHi(null)}>
-        <defs><linearGradient id="g-omzet" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="var(--c1)" stopOpacity=".28" /><stop offset="1" stopColor="var(--c1)" stopOpacity="0" /></linearGradient></defs>
         {ticks.map((t, i) => <g key={i}><line x1={padL} x2={W - padR} y1={y(t)} y2={y(t)} className="grid-l" /><text x={padL - 6} y={y(t) + 4} className="ax" textAnchor="end">{rpShort(t)}</text></g>)}
         {data.map((dd, i) => (i % every === 0 || i === data.length - 1) && <text key={dd.d} x={x(i)} y={H - 6} className="ax" textAnchor={i === 0 ? 'start' : i === data.length - 1 ? 'end' : 'middle'}>{dd.d.slice(8, 10)}/{dd.d.slice(5, 7)}</text>)}
-        <path d={area} fill="url(#g-omzet)" />
+        <path d={area} className="area" />
         <path d={line('omzet')} className="ln ln-omzet" />
         <path d={line('laba')} className="ln ln-laba" />
         {d && hi != null && <g><line x1={x(hi)} x2={x(hi)} y1={padT} y2={padT + ih} className="cursor" /><circle cx={x(hi)} cy={y(d.omzet)} r={4.5} className="dot-omzet" /><circle cx={x(hi)} cy={y(d.laba)} r={4} className="dot-laba" /></g>}
@@ -83,7 +82,7 @@ export function HourChart({ hours, from = 7, to = 22 }: { hours: number[]; from?
   return (
     <div className="chart" ref={ref}>
       <svg width={w} height={H} viewBox={`0 0 ${w} ${H}`} role="img" aria-label={`Jam paling ramai pukul ${from + peak}.00`}>
-        {hs.map((v, i) => { const h = Math.max(v ? 3 : 1, ((H - padB - 4) * v) / max); return <g key={i}><rect x={i * (bw + gap)} y={H - padB - h} width={bw} height={h} rx={3} className={i === peak && v ? 'bar peak' : 'bar'}><title>{`${from + i}.00: ${v} transaksi`}</title></rect>{(i % 3 === 0 || i === hs.length - 1) && <text x={i * (bw + gap) + bw / 2} y={H - 4} className="ax" textAnchor="middle">{from + i}</text>}</g>; })}
+        {hs.map((v, i) => { const h = Math.max(v ? 3 : 1, ((H - padB - 4) * v) / max); return <g key={i}><rect x={i * (bw + gap)} y={H - padB - h} width={bw} height={h} className={i === peak && v ? 'bar peak' : 'bar'}><title>{`${from + i}.00: ${v} transaksi`}</title></rect>{(i % 3 === 0 || i === hs.length - 1) && <text x={i * (bw + gap) + bw / 2} y={H - 4} className="ax" textAnchor="middle">{from + i}</text>}</g>; })}
       </svg>
     </div>
   );
@@ -117,5 +116,5 @@ export function StackBar({ items }: { items: { label: string; value: number; sub
 export function Delta({ v, invert }: { v: number | null; invert?: boolean }) {
   if (v == null || !isFinite(v)) return <span className="delta flat">belum ada pembanding</span>;
   const up = v >= 0, good = invert ? !up : up;
-  return <span className={'delta ' + (Math.abs(v) < 0.5 ? 'flat' : good ? 'up' : 'down')}>{up ? '▲' : '▼'} {Math.abs(v).toLocaleString('id-ID', { maximumFractionDigits: 1 })}%</span>;
+  return <span className={'delta ' + (Math.abs(v) < 0.5 ? 'flat' : good ? 'up' : 'down')}>{up ? '+' : '−'}{Math.abs(v).toLocaleString('id-ID', { maximumFractionDigits: 1 })}%</span>;
 }

@@ -6,8 +6,8 @@ import App from './App';
 import { APP_MODE } from './platform/host';
 import { Boot } from './pages/Connect';
 import { installErrorCapture, clientLog } from './platform/clientLog';
-import '@fontsource/atkinson-hyperlegible/latin-400.css';
-import '@fontsource/atkinson-hyperlegible/latin-700.css';
+import '@fontsource/gloock/latin-400.css';
+import './fonts.css';
 import './styles.css';
 
 (async () => {

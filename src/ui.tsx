@@ -27,7 +27,7 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
   return (
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className={'modal' + (wide ? ' wide' : '')} role="dialog" aria-label={title}>
-        <div className="modal-h"><h3>{title}</h3><button className="ghost icon" onClick={onClose} aria-label="Tutup">✕</button></div>
+        <div className="modal-h"><h3>{title}</h3><button className="ghost icon" onClick={onClose} aria-label="Tutup"><Icon name="silang" /></button></div>
         <div className="modal-b">{children}</div>
       </div>
     </div>
@@ -125,13 +125,20 @@ const ICONS: Record<string, string> = {
 };
 export function Icon({ name, size = 22 }: { name: string; size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d={ICONS[name] || ICONS.info} />
     </svg>
   );
 }
 export function Cross({ size = 20 }: { size?: number }) {
   return <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3h5v6.5H21v5h-6.5V21h-5v-6.5H3v-5h6.5z" fill="currentColor" /></svg>;
+}
+
+/** Tanda golongan obat seperti di kemasan: hijau bebas, biru bebas terbatas, merah K obat keras. */
+export function Gol({ g }: { g?: string }) {
+  const t = g === 'Bebas' ? 'g' : g === 'Bebas terbatas' ? 'b' : g === 'Keras' ? 'r' : null;
+  if (!t) return null;
+  return <svg className="gol" viewBox="0 0 20 20" role="img" aria-label={g === 'Keras' ? 'Obat keras' : `Obat ${g!.toLowerCase()}`}><title>{g === 'Keras' ? 'Obat keras' : `Obat ${g!.toLowerCase()}`}</title><circle cx="10" cy="10" r="8.8" className={t} />{t === 'r' && <path d="M7.4 5.4v9.2M13 5.4 7.6 10.2 13.2 14.6" />}</svg>;
 }
 
 export function Badge({ tone, children }: { tone?: 'red' | 'amber' | 'green' | 'blue' | 'gray'; children: React.ReactNode }) {

@@ -15,10 +15,7 @@ export function Beranda() {
   return user.isOwner || (can('report.view') && can('fraud.view')) ? <Owner /> : <Home />;
 }
 
-export function salamNow() {
-  const h = new Date().getHours();
-  return h < 11 ? 'Selamat pagi' : h < 15 ? 'Selamat siang' : h < 18 ? 'Selamat sore' : 'Selamat malam';
-}
+export const hariIni = () => new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long' });
 
 function useToday() {
   const today = ymd(Date.now());
@@ -28,7 +25,7 @@ function useToday() {
 }
 
 /** Ringkasan kasir hari ini untuk pemilik: omzet, selisih laci, laporan pelanggan, hapus barang. */
-export function TodayOwner({ compact }: { compact?: boolean }) {
+export function TodayOwner() {
   const { go, can } = useApp();
   const { t0, sales, ok } = useToday();
   const own = useLiveQuery(async () => {
@@ -42,13 +39,20 @@ export function TodayOwner({ compact }: { compact?: boolean }) {
   }, [t0, can('fraud.view')]);
   if (!own) return null;
   const total = ok.reduce((s, x) => s + x.total, 0);
-  return <section className={'card owner' + (compact ? ' today-owner' : '')}>
-    <div className="row"><h3 className="grow">{compact ? 'Kasir hari ini' : 'Ringkasan hari ini untuk pemilik'}</h3>{(own.rep.length > 0 || own.sh.some((x) => x.selisih !== 0)) && <button className="ghost" onClick={() => go('awas')}>Buka pengawasan</button>}</div>
-    <div className="owner-sum">
-      <div><span>Uang masuk</span><b>{rp(total)}</b><span>{ok.length} transaksi{sales.length - ok.length ? `, ${sales.length - ok.length} dibatalkan` : ''}</span></div>
-      <div><span>Selisih kas laci</span><b className={own.sh.some((x) => x.selisih < 0) ? 'err' : ''}>{own.sh.length ? rp(own.sh.reduce((a, x) => a + x.selisih, 0)) : 'belum ada'}</b><span>{own.sh.length ? `${own.sh.length} shift ditutup, ${own.sh.filter((x) => x.selisih !== 0).length} ada selisih` : 'belum ada shift ditutup'}</span></div>
-      <div><span>Laporan pelanggan baru</span><b>{own.rep.length}</b><span>{own.rep.filter((r) => r.status === 'baru').length} belum diputuskan</span></div>
-      <div><span>Hapus barang di kasir</span><b>{own.hapus}</b><span>{ok.filter((x) => x.tanpaStruk).length} transaksi tanpa struk</span></div>
+  const beda = own.sh.filter((x) => x.selisih !== 0).length;
+  const baru = own.rep.filter((r) => r.status === 'baru').length;
+  const tanpa = ok.filter((x) => x.tanpaStruk).length;
+  return <section className="etiket today-e" aria-label="Ringkasan hari ini">
+    <div className="in">
+      <div><span className="lab">Uang masuk hari ini</span><b className="fig">{rp(total)}</b><span className="lab">{ok.length} transaksi{sales.length - ok.length ? `, ${sales.length - ok.length} dibatalkan` : ''}</span></div>
+      <div>
+        <dl>
+          <div><dt>Selisih kas laci</dt><dd className={own.sh.some((x) => x.selisih < 0) ? 'err' : ''}>{own.sh.length ? rp(own.sh.reduce((a, x) => a + x.selisih, 0)) : 'Belum ada'}</dd><dd className="note">{own.sh.length ? `${own.sh.length} shift ditutup, ${beda} ada selisih` : 'Muncul setelah kasir menutup shift'}</dd></div>
+          <div><dt>Laporan pelanggan</dt><dd>{own.rep.length}</dd><dd className="note">{baru ? `${baru} belum diputuskan` : 'Semua sudah diputuskan'}</dd></div>
+          <div><dt>Barang dihapus di kasir</dt><dd>{own.hapus}</dd><dd className="note">{tanpa ? `${tanpa} transaksi tanpa struk` : 'Semua transaksi dicetak struknya'}</dd></div>
+        </dl>
+        {(own.rep.length > 0 || beda > 0) && <button className="go" onClick={() => go('awas')}>Buka pengawasan</button>}
+      </div>
     </div>
   </section>;
 }
@@ -70,7 +74,7 @@ export function Attention({ showUtang = true, children }: { showUtang?: boolean;
   const ed = cat.products.flatMap((p) => (cat.byProd[p.id] || []).filter((b) => daysUntil(b.ed) <= edHari).map((b) => ({ p, b, d: daysUntil(b.ed) }))).sort((a, b) => a.d - b.d);
   const due = utang.filter((p) => daysUntil(p.jatuhTempo) <= 7).sort((a, b) => (a.jatuhTempo < b.jatuhTempo ? -1 : 1));
   return <>
-      <div className="cols" id="perhatian">
+      <div className="cols ledger" id="perhatian">
         {children}
         {showUtang && <section className="card">
           <div className="row"><h3 className="grow">Utang yang harus dibayar minggu ini</h3>{can('payable.pay') && due.length > 0 && <button className="ghost" onClick={() => go('utang')}>Bayar</button>}</div>
@@ -113,7 +117,7 @@ export function Home() {
   ];
   return (
     <div className="page">
-      <div className="hello"><div><h1>{salamNow()}, {user.nama.split(' ')[0]}</h1><p>{new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p></div></div>
+      <div className="hello"><h1>{hariIni()}</h1><p>Yang bertugas: {user.nama}</p></div>
       <div className="tiles">
         {tiles.filter((t) => t[4]).map(([k, ic, b, sm], i) => (
           <button key={k} className={'tile' + (i === 0 && k === 'kasir' ? ' main' : '')} onClick={() => go(k)}><Icon name={ic} /><span><b>{b}</b><small>{sm}</small></span></button>
