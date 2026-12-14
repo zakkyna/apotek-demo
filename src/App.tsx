@@ -126,7 +126,7 @@ export default function App() {
   const logout = useCallback(async () => {
     if (user) await selesaiKerja(user.id, 'keluar');
     if (user) await logActivity({ id: user.id, nama: user.nama }, 'Keluar', `Perangkat ${deviceCode()}`);
-    store.del('sessionUser'); setUserId(null);
+    store.del('sessionUser'); setUserId(null); setMenuOpen(false);
   }, [user]);
 
   // Perangkat terdaftar sendiri begitu apoteknya ada. Di aplikasi terpasang, daftar dari server ditarik dulu supaya nomornya tidak kembar.
