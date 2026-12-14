@@ -81,10 +81,10 @@ class Esc {
 
 export type RLine = { t: string; b?: boolean; c?: boolean; big?: boolean; qr?: string };
 
-/** Pecah kalimat panjang jadi beberapa baris selebar W. */
+/** Pecah tulisan panjang jadi beberapa baris selebar W. Kata yang lebih panjang dari W ikut dipotong. */
 function wrap(text: string, W: number) {
   const out: string[] = []; let cur = '';
-  for (const w of text.split(/\s+/).filter(Boolean)) {
+  for (const w of text.split(/\s+/).flatMap((x) => x.match(new RegExp(`.{1,${W}}`, 'g')) || [])) {
     if (!cur) cur = w; else if ((cur + ' ' + w).length <= W) cur += ' ' + w; else { out.push(cur); cur = w; }
   }
   if (cur) out.push(cur);
@@ -134,13 +134,15 @@ export function receiptLines(sale: any, settings: any, reprint = false) {
   if (disc + (sale.diskonManual || 0) > 0) L.push({ t: lr('Anda hemat', rp(disc + (sale.diskonManual || 0))) });
   L.push({ t: dash });
   if (sale.status !== 'void' && c.kalimatKompensasi.trim()) {
-    for (const w of wrap(c.kalimatKompensasi, W)) L.push({ t: w, c: true });
+    L.push({ t: c.kalimatKompensasi, c: true });
     L.push({ t: '', qr: reportUrl(sale, settings) });
     L.push({ t: 'Kode cek ' + checkCode(sale), c: true });
     L.push({ t: dash });
   }
   for (const f of String(settings?.footerStruk || 'Terima kasih').split('\n')) L.push({ t: f, c: true });
-  return { W, lines: L.map((l) => ({ ...l, t: l.c ? center(l.t, l.big ? W / 2 : W) : l.t })) };
+  // Semua tulisan di tengah (nama, alamat, tulisan bawah) dilipat supaya tidak melebihi kertas.
+  const lipat = (l: RLine) => { const w = l.big ? W / 2 : W; return l.t.length > w ? wrap(l.t, w).map((t) => ({ ...l, t: center(t, w) })) : [{ ...l, t: center(l.t, w) }]; };
+  return { W, lines: L.flatMap((l) => (l.c ? lipat(l) : [l])) };
 }
 
 /** Cetak struk. Laci kas ikut dibuka hanya untuk transaksi tunai yang baru selesai. */
