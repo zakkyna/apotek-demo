@@ -65,7 +65,7 @@ export function Products() {
           </tbody>
         </table>
       </div>}
-      {!rows.length && (s.trim() ? <div className="empty"><b>{angka ? `Kode ${s.trim()} belum terdaftar` : `"${s.trim()}" belum ada`}</b>{angka ? <button className="primary" onClick={() => setKode(s.trim())}>Daftarkan kode ini</button> : kelola && <button className="primary" onClick={() => setBaru({ nama: s.trim(), barcode: '' })}>Tambah barang baru</button>}</div> : <Empty title="Tidak ada" />)}
+      {!rows.length && (s.trim() ? <div className="empty"><b>{angka ? `Kode ${s.trim()} belum terdaftar` : `"${s.trim()}" belum ada`}</b>{angka ? <button className="primary" onClick={() => setKode(s.trim())}>Daftarkan kode ini</button> : kelola && <button className="primary" onClick={() => setBaru({ nama: s.trim(), barcode: '' })}>Tambah barang baru</button>}</div> : semua.length ? <Empty title="Tidak ada" /> : <div className="empty"><b>Belum ada barang</b>{kelola && <button className="primary" onClick={() => setBaru({ nama: '', barcode: '' })}>Tambah barang pertama</button>}</div>)}
       {buka && <ProductDetail id={buka} cat={cat} onClose={() => setBuka(null)} onTambah={() => { setTerima(buka); setBuka(null); }} />}
       {baru && <BarangForm {...baru} products={[...cat.products, ...mati]} onClose={() => setBaru(null)} onPilih={(p) => { setBaru(null); setBuka(p.id); }} onSaved={(p) => { setBaru(null); setS(''); setBuka(p.id); }} />}
       {kode && <KodeBaru code={kode} cat={cat} onClose={() => setKode('')} onDone={(u, p) => { setKode(''); setS(''); setBuka(u ? u.productId : p.id); }} />}

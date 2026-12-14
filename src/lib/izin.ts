@@ -13,7 +13,7 @@ export const masihBerlaku = (r: any) => now() - r.createdAt < BERLAKU;
 
 export async function approversOf(perm: string, selain?: string) {
   const roles = await db.roles.toArray();
-  return (await db.users.toArray()).filter((u) => u.id !== selain && canApprove(u, perm, roles, todayYmd()));
+  return (await db.users.toArray()).filter((u) => !u.isSuper && u.id !== selain && canApprove(u, perm, roles, todayYmd()));
 }
 
 export async function askApproval(perm: string, alasan: string, kunci: string, dari: Actor, data?: any) {

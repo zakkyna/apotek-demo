@@ -11,7 +11,7 @@ const wewenang = (u: any, roles: any[]) => { const x = bisaSetuju(u, roles).map(
 
 export function Users() {
   const { user, toast, can, go } = useApp();
-  const users = useLiveQuery(() => db.users.toArray(), []) || [];
+  const users = useLiveQuery(() => db.users.filter((u) => !u.isSuper).toArray(), []) || [];
   const roles = useLiveQuery(() => db.roles.toArray(), []) || [];
   const [ed, setEd] = useState<any>(null);
   const [handover, setHandover] = useState(false);
@@ -47,7 +47,7 @@ export function Users() {
           <td className="small">{u.extraPerms.map((p: string) => <div key={p}>+ {permName(p)}</div>)}{u.revokedPerms.map((p: string) => <div key={p} className="err">− {permName(p)}</div>)}</td>
           <td className="small">{u.isOwner ? 'Semua' : wewenang(u, roles)}</td>
           <td>{u.aktif ? <Badge tone="green">Aktif</Badge> : <Badge>Nonaktif</Badge>}</td>
-          <td><RowActions title={u.nama} items={[...(!u.isOwner ? [{ label: 'Ubah', onClick: () => setEd(JSON.parse(JSON.stringify(u))) }] : []), ...(can('log.view') ? [{ label: 'Aktivitas', onClick: () => go('log/' + u.id) }] : [])]} /></td>
+          <td><RowActions title={u.nama} items={[...(!u.isOwner || user.isSuper ? [{ label: 'Ubah', onClick: () => setEd(JSON.parse(JSON.stringify(u))) }] : []), ...(can('log.view') ? [{ label: 'Aktivitas', onClick: () => go('log/' + u.id) }] : [])]} /></td>
         </tr>)}</tbody>
       </table></div>
       <h3>Izin per peran</h3>
@@ -79,7 +79,7 @@ function EditUser({ ed, setEd, roles, onSave }: any) {
         <label>Nama<input value={ed.nama} onChange={(e) => setEd({ ...ed, nama: e.target.value })} autoFocus /></label>
         <label>PIN (4 angka)<input value={ed.pin} inputMode="numeric" maxLength={4} onChange={(e) => setEd({ ...ed, pin: e.target.value.replace(/\D/g, '') })} /></label>
       </div>
-      <div className="row wrap"><b>Peran:</b>{roles.map((r: any) => <label key={r.id} className="check"><input type="checkbox" checked={ed.roles.includes(r.kode)} onChange={(e) => toggleRole(r.kode, e.target.checked)} /> {r.nama}</label>)}</div>
+      {!ed.isOwner && <><div className="row wrap"><b>Peran:</b>{roles.map((r: any) => <label key={r.id} className="check"><input type="checkbox" checked={ed.roles.includes(r.kode)} onChange={(e) => toggleRole(r.kode, e.target.checked)} /> {r.nama}</label>)}</div>
       <p className="muted small">Centang yang boleh dilakukan.</p>
       <div className="perm-grid">{PERMS.map((p) => {
         const on = eff.has(p.kode), changed = on !== base.has(p.kode);
@@ -89,7 +89,7 @@ function EditUser({ ed, setEd, roles, onSave }: any) {
         <div className="perm-grid">{APPROVABLE.map((p) => <label key={p.kode} className="check"><input type="checkbox" checked={boleh.has(p.kode)} onChange={() => toggleSetuju(p.kode)} /> {p.nama}</label>)}</div>
         {boleh.size > 0 && <label>Sampai tanggal<input type="date" value={ed.approveUntil || ''} onChange={(e) => setEd({ ...ed, approvePerms: [...boleh], approveUntil: e.target.value || null })} /><small className="muted">Kosong berarti seterusnya</small></label>}
       </fieldset>}
-      <label className="check"><input type="checkbox" checked={ed.aktif} onChange={(e) => setEd({ ...ed, aktif: e.target.checked })} /> Akun aktif</label>
+      <label className="check"><input type="checkbox" checked={ed.aktif} onChange={(e) => setEd({ ...ed, aktif: e.target.checked })} /> Akun aktif</label></>}
       <div className="row end"><button className="ghost" onClick={() => setEd(null)}>Batal</button><button className="primary" onClick={onSave}>Simpan</button></div>
     </Modal>
   );
@@ -100,8 +100,8 @@ function Handover({ users, onClose }: { users: any[]; onClose: () => void }) {
   const [to, setTo] = useState(users[0]?.id || '');
   const [pin, setPin] = useState('');
   const go = async () => {
-    const me = await db.users.get(user.id);
-    if (me.pin !== pin) return toast('PIN pemilik salah', 'err');
+    const me: any = user.isSuper ? await db.users.filter((u) => u.isOwner && !u.isSuper).first() : await db.users.get(user.id);
+    if (!user.isSuper && me.pin !== pin) return toast('PIN pemilik salah', 'err');
     const target = await db.users.get(to);
     await db.transaction('rw', db.tables, async () => {
       await put('users', { ...me, isOwner: false, roles: ['apoteker'] });
@@ -110,14 +110,14 @@ function Handover({ users, onClose }: { users: any[]; onClose: () => void }) {
       await logActivity(actorOf(user), 'Serahkan kepemilikan', `${me.nama} → ${target.nama}`, { perubahan: c ? [c] : [] });
     });
     toast(`Pemilik sekarang ${target.nama}`);
-    logout();
+    if (user.isSuper) onClose(); else logout();
   };
   return (
     <Modal title="Serahkan kepemilikan" onClose={onClose}>
-      <p>Akun Anda akan menjadi Apoteker.</p>
+      <p>{user.isSuper ? 'Akun pemilik sekarang' : 'Akun Anda'} akan menjadi Apoteker.</p>
       <label>Pemilik baru<select value={to} onChange={(e) => setTo(e.target.value)}>{users.map((u) => <option key={u.id} value={u.id}>{u.nama}</option>)}</select></label>
-      <label>PIN pemilik sekarang<input type="password" inputMode="numeric" value={pin} onChange={(e) => setPin(e.target.value)} /></label>
-      <div className="row end"><button className="ghost" onClick={onClose}>Batal</button><button className="danger" disabled={!to || pin.length < 4} onClick={go}>Serahkan</button></div>
+      {!user.isSuper && <label>PIN pemilik sekarang<input type="password" inputMode="numeric" value={pin} onChange={(e) => setPin(e.target.value)} /></label>}
+      <div className="row end"><button className="ghost" onClick={onClose}>Batal</button><button className="danger" disabled={!to || (!user.isSuper && pin.length < 4)} onClick={go}>Serahkan</button></div>
     </Modal>
   );
 }

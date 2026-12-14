@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db';
 import { useApp, actorOf, Modal, MoneyInput, Icon, Confirm } from '../ui';
@@ -36,6 +36,8 @@ export function TerimaBarang({ onClose, po, pid }: { onClose: () => void; po?: a
   const [dup, setDup] = useState<any>(null);
   const [busy, setBusy] = useState(false);
   const tanpa = h.supplierId === TANPA;
+  // Apotek baru belum punya distributor: yang dimasukkan pertama kali adalah stok yang sudah ada di rak.
+  useEffect(() => { if (!po) db.suppliers.count().then((n) => { if (!n) setH((x) => (x.supplierId ? x : { ...x, supplierId: TANPA })); }); }, []);
 
   /** Harga beli dan satuan diisi dari pembelian terakhir barang itu, jadi biasanya tinggal jumlah dan tanggalnya. */
   const tambah = (p: any, unit?: any) => {

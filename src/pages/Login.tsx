@@ -7,8 +7,8 @@ import { demoPin } from '../ui';
 /** "Rina (Owner)" cukup ditulis "Rina": perannya sudah tercetak di bawah nama. */
 const shortName = (u: any) => u.nama.replace(/\s*\(.*\)\s*$/, '');
 
-export function Login({ onLogin, online }: { onLogin: (id: string) => void; online: boolean }) {
-  const users = useLiveQuery(() => db.users.filter((u) => u.aktif).toArray(), []) || [];
+export function Login({ onLogin, onTeknisi, online }: { onLogin: (id: string) => void; onTeknisi: () => void; online: boolean }) {
+  const users = useLiveQuery(() => db.users.filter((u) => u.aktif && !u.isSuper).toArray(), []) || [];
   const roles = useLiveQuery(() => db.roles.toArray(), []) || [];
   const settings = useLiveQuery(() => db.settings.get('main'), []);
   const [sel, setSel] = useState<any>(null);
@@ -63,6 +63,7 @@ export function Login({ onLogin, online }: { onLogin: (id: string) => void; onli
         </div>
       )}
       <div className="rest" aria-hidden="true" />
+      {!sel && <button className="ghost tek-b" onClick={onTeknisi}>Teknisi</button>}
     </div>
   );
 }

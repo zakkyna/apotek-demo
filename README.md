@@ -28,6 +28,11 @@ npm run desktop:dev    # buka aplikasi desktop dari kode
 npm run desktop:dist   # buat installer untuk sistem operasi mesin ini (release/)
 ```
 
+Demo mulai dari data kosong: pemilik menyiapkan apoteknya di layar pertama (`src/pages/Setup.tsx`).
+
+**Superadmin** (teknisi): tombol "Teknisi" di layar masuk, atau buka alamat dengan akhiran `#superadmin`. Bisa semua yang pemilik bisa,
+ditambah halaman Perawatan. Kuncinya ada di `data/kunci-superadmin.txt` (tidak ikut git); ganti dengan `node tools/superadmin.mjs`, lalu build dan deploy ulang.
+
 Butuh Node 22.13 ke atas (Node 24 disarankan; server memakai `node:sqlite` bawaan Node).
 
 ## Struktur

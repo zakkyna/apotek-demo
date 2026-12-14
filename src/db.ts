@@ -85,6 +85,7 @@ export const store = {
   get(k: string) { const s = safeLS(); return s ? s.getItem(k) : mem[k] ?? null; },
   set(k: string, v: string) { const s = safeLS(); if (s) s.setItem(k, v); else mem[k] = v; },
   del(k: string) { const s = safeLS(); if (s) s.removeItem(k); else delete mem[k]; },
+  keys() { const s = safeLS(); return Object.keys(s || mem); },
 };
 
 export function uid() {

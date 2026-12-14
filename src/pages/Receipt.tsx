@@ -24,7 +24,7 @@ export function usePrinter() {
 
 export function ReceiptView({ sale, settings, reprint }: { sale: any; settings: any; reprint?: boolean }) {
   const { lines } = receiptLines(sale, settings, reprint);
-  return <pre className="receipt">{lines.map((l, i) => (l.qr
+  return <pre className={'receipt' + (settings?.lebarKertas === 80 ? ' w80' : '')}>{lines.map((l, i) => (l.qr
     ? <span key={i} className="qr" role="img" aria-label="QR untuk lapor jika tidak sesuai struk" dangerouslySetInnerHTML={{ __html: qrSvg(l.qr) }} />
     : <span key={i} className={(l.b ? 'b ' : '') + (l.big ? 'big' : '')}>{l.t + '\n'}</span>))}</pre>;
 }

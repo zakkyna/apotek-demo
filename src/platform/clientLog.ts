@@ -19,6 +19,7 @@ export function clientLog(level: LogEntry['level'], msg: string, detail?: any) {
 }
 export function takeLogs(n = 100) { return read().slice(0, n); }
 export function dropLogs(n: number) { write(read().slice(n)); }
+export function clearLogs() { write([]); }
 export function pendingLogCount() { return read().length; }
 
 function safe(d: any) {

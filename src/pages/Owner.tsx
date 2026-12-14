@@ -23,7 +23,7 @@ export function Owner() {
   const payables = useLiveQuery(() => db.purchases.where('metode').equals('tempo').filter((x) => x.status !== 'lunas').toArray(), []) || [];
   const laci = useLiveQuery(() => db.cashMoves.toArray(), []) || [];
   const products = useLiveQuery(() => db.products.toArray(), []) || [];
-  const nUsers = useLiveQuery(() => db.users.count(), []) || 0;
+  const nUsers = useLiveQuery(() => db.users.filter((u) => !u.isSuper).count(), []) || 0;
   const openPo = useLiveQuery(() => db.purchaseOrders.filter((x) => x.status === 'draft' || x.status === 'dikirim').toArray(), []) || [];
   const printer = usePrinter();
   const [hideSetup, setHideSetup] = useState(() => { try { return localStorage.getItem('apotek.setupHidden') === '1'; } catch { return false; } });
@@ -82,7 +82,7 @@ export function Owner() {
       <LaciIngat />
       <TodayOwner />
       <div className="stok-r">
-        <button onClick={() => go('produk')}><span>Jenis barang</span><b>{num(aktif.length)}</b><small>{ada < aktif.length ? `${num(aktif.length - ada)} sedang habis` : 'semua ada stoknya'}</small></button>
+        <button onClick={() => go('produk')}><span>Jenis barang</span><b>{num(aktif.length)}</b><small>{ada < aktif.length ? `${num(aktif.length - ada)} sedang habis` : aktif.length ? 'semua ada stoknya' : 'belum ada barang'}</small></button>
         <button onClick={() => go('produk')}><span>Total stok</span><b>{num(pcsStok)} <em>pcs</em></b><small>senilai {rp(nilaiStok)}</small></button>
       </div>
 
