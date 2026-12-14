@@ -235,7 +235,7 @@ section.card { margin: 12px 0; }
 .login { --cols: 8; --lh: 128px; color-scheme: dark; --muted: #a9c2b8; --blue: var(--brass); min-height: 100%; display: flex; flex-direction: column; background: var(--bottle); color: var(--cream); overflow: hidden; }
 .sign { padding: clamp(32px, 7vh, 72px) clamp(20px, 5vw, 80px) 28px; }
 .sign-t { display: flex; justify-content: space-between; align-items: center; gap: 16px; color: var(--muted); }
-.sign h1 { font-size: clamp(3.25rem, 11vw, 9.5rem); line-height: .94; letter-spacing: -.025em; margin: 12px 0 0 -.04em; color: var(--cream); text-wrap: balance; }
+.sign h1 { font-size: clamp(2.25rem, 4vw, 3.25rem); line-height: 1; letter-spacing: -.02em; margin: 12px 0 0 -.04em; color: var(--cream); text-wrap: balance; overflow-wrap: anywhere; }
 .sign h2 { font-size: 1.375rem; font-weight: 400; margin: clamp(20px, 4vh, 40px) 0 0; }
 .cabinet { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; background: var(--bottle-deep); padding: 2px 0; }
 .drawer { position: relative; height: auto; min-height: 216px; padding: 24px 24px 60px; border: 0; border-radius: 0; white-space: normal; align-items: stretch;
@@ -279,8 +279,8 @@ section.card { margin: 12px 0; }
   linear-gradient(#134437, #0f3c30); }
 .pin-view { display: grid; grid-template-columns: minmax(0, 560px) 320px; gap: 32px; align-items: center; padding: 8px clamp(20px, 5vw, 80px) 48px; }
 .pin-who { padding: 32px 24px; text-align: center; width: 100%; align-self: stretch; display: flex; flex-direction: column; justify-content: center; }
-.pin-who b { overflow-wrap: anywhere; display: block; font: 400 3rem/1.05 var(--display); }
-.pin-who small { font-size: 1.0625rem; color: var(--muted); }
+.pin-who h2 { font: 400 3rem/1.05 var(--display); margin: 0; }
+.pin-who h2 + p { font-size: 1.125rem; color: var(--muted); margin: 8px 0 0; } .pin-who b { color: #15211d; font-weight: 600; overflow-wrap: anywhere; }
 .pin-slots { position: relative; display: flex; justify-content: center; gap: clamp(8px, 2vw, 16px); margin: 24px 0 4px; }
 .pin-slots i { width: 40px; height: 44px; border-bottom: 2px solid #0d3a2f; display: grid; place-items: center; }
 .pin-slots i.on::before { content: ""; width: 14px; height: 14px; border-radius: 50%; background: #0d3a2f; }
@@ -622,14 +622,14 @@ section.card { margin: 12px 0; }
 
   /* Masuk */
   .login { --cols: 4; --lh: 88px; }
-  .sign { padding: 20px 20px 14px; } .sign h2 { font-size: 1.1875rem; margin-top: 20px; } .sign h1 { margin-top: 20px; font-size: clamp(3.5rem, 19vw, 7rem); }
+  .sign { padding: 20px 20px 14px; } .sign h2 { font-size: 1.1875rem; margin-top: 20px; } .sign h1 { font-size: 2.25rem; }
   .cabinet { grid-template-columns: repeat(2, 1fr); } .drawer { min-height: 148px; padding: 12px 12px 42px; } .drawer .etiket { padding: 10px 6px; } .drawer .etiket b { font-size: 1.5rem; } .drawer .etiket small { font-size: .9375rem; } .knob { width: 20px; height: 20px; margin-left: -10px; bottom: 12px; }
   .setup-l .sign h1 { font-size: 2.5rem; margin-top: 12px; } .setup-l .sign h2 { margin-top: 8px; }
   .su-b { grid-template-columns: minmax(0, 1fr); gap: 20px; padding: 0 16px 24px; } .su-f { padding: 22px 20px; }
   .cabinet.su-org { grid-template-columns: repeat(2, 1fr); } .su-org .drawer { min-height: 132px; padding: 10px 10px 40px; } .su-org .drawer .etiket b { font-size: 1.375rem; }
   .receipt.w80 { font-size: 10px; padding: 12px 6px; } .receipt.w80 .big { font-size: 20px; }
-  .login.pin-on .sign { padding-bottom: 8px; } .login.pin-on .sign h1 { font-size: 2.25rem; margin-top: 12px; } .login.pin-on .sign h2 { margin-top: 8px; }
-  .pin-view { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 8px 20px 24px; } .pin-who { padding: 16px; } .pin-who b { font-size: 2.125rem; } .pin-slots { margin-top: 8px; } .keypad button { min-height: 60px; }
+  .login.pin-on .sign { padding-bottom: 8px; } .login.pin-on .sign h1 { font-size: 1.75rem; }
+  .pin-view { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 8px 20px 24px; } .pin-who { padding: 16px; } .pin-who h2 { font-size: 1.875rem; } .pin-who h2 + p { font-size: 1rem; margin-top: 4px; } .pin-slots { margin-top: 12px; } .keypad button { min-height: 60px; }
 
   /* Beranda */
   .page-h > .row { flex: 1 1 100%; justify-content: flex-start; } .page-h > .row :is(input, select) { flex: 1 1 140px; }

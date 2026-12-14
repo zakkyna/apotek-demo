@@ -7,7 +7,8 @@ import { APP_MODE } from '../platform/host';
 import { ResetData } from './Setup';
 
 type Tahap = 'nama' | 'pin' | 'baru' | 'ulang' | 'kode';
-const JUDUL: Record<Tahap, string> = { nama: 'Masuk', pin: 'Masukkan PIN', baru: 'Buat PIN baru, 6 angka', ulang: 'Ketik PIN baru sekali lagi', kode: 'Kode dari aplikasi authenticator' };
+const JUDUL: Record<Tahap, string> = { nama: 'Masuk', pin: 'Masukkan PIN', baru: 'Buat PIN baru', ulang: 'Ketik sekali lagi', kode: 'Kode authenticator' };
+const KET: Record<Exclude<Tahap, 'nama'>, string> = { pin: 'Akun', baru: '6 angka untuk akun', ulang: 'PIN yang sama untuk akun', kode: '6 angka untuk akun' };
 
 /** Username dulu, lalu PIN. Daftar akun sengaja tidak ditampilkan. Yang belum punya PIN langsung membuatnya di sini. */
 export function Login({ onLogin, online }: { onLogin: (id: string) => void; online: boolean }) {
@@ -46,11 +47,11 @@ export function Login({ onLogin, online }: { onLogin: (id: string) => void; onli
   };
 
   return (
-    <div className={'login' + (tahap === 'nama' ? ' setup-l' : ' pin-on')}>
+    <div className={'login' + (tahap === 'nama' ? '' : ' pin-on')}>
       <header className="sign">
         <div className="sign-t"><span>Kasir dan catatan stok</span>{!online && <span className="net off">Tidak ada internet</span>}</div>
         <h1>{settings?.namaApotek || 'Apotek'}</h1>
-        <h2>{JUDUL[tahap]}</h2>
+        {tahap === 'nama' && <h2>{JUDUL.nama}</h2>}
       </header>
       {tahap === 'nama' ? (
         <div className="su-b"><form className="etiket su-f" onSubmit={lanjutNama}>
@@ -61,7 +62,8 @@ export function Login({ onLogin, online }: { onLogin: (id: string) => void; onli
       ) : (
         <div className="pin-view">
           <form className="etiket pin-who" onSubmit={(e) => e.preventDefault()}>
-            <b>{rapi(username)}</b>
+            <h2>{JUDUL[tahap]}</h2>
+            <p>{KET[tahap]} <b>{rapi(username)}</b></p>
             <div className="pin-slots">
               {[0, 1, 2, 3, 4, 5].map((i) => <i key={i} className={angka.length > i ? 'on' : ''} />)}
               <input key={tahap} className="pin" type="password" inputMode="none" autoComplete="off" autoFocus maxLength={6} value={angka} aria-label={JUDUL[tahap]}
