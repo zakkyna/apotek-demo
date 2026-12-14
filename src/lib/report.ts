@@ -2,7 +2,7 @@
  * Hitungan untuk dasbor pemilik dan laporan laba rugi.
  * Semua fungsi di sini murni (tanpa database) supaya mudah dites.
  */
-import { ymd, addDays, DAY, parseYmd } from './fmt';
+import { ymd, addDays, DAY, parseYmd, startOfDay } from './fmt';
 import { findUnit } from './scan';
 import type { Rentang } from './rentang';
 import { ACC, METODE, metodeNama } from './core';
@@ -97,6 +97,15 @@ export function kpi(sales: any[], from: string, to: string): Kpi {
   const ok = okSales(sales, from, to);
   const omzet = ok.reduce((a, s) => a + s.total, 0), laba = ok.reduce((a, s) => a + saleProfit(s), 0);
   return { omzet, laba, n: ok.length, rata: ok.length ? omzet / ok.length : 0, margin: omzet ? laba / omzet : 0 };
+}
+
+/** Hari ini sampai sekarang, dan kemarin sampai jam yang sama supaya pagi hari tidak selalu terlihat turun. */
+export function hariBerjalan(sales: any[], nowT = Date.now()) {
+  const t0 = startOfDay(nowT);
+  const antara = (a: number, b: number) => sales.filter((s) => s.status !== 'void' && s.createdAt >= a && s.createdAt <= b);
+  const ok = antara(t0, nowT), sum = (xs: any[]) => xs.reduce((a, s) => a + s.total, 0);
+  const omzet = sum(ok), tunai = sum(ok.filter((s) => s.metodeBayar === 'tunai'));
+  return { n: ok.length, omzet, tunai, nontunai: omzet - tunai, laba: ok.reduce((a, s) => a + saleProfit(s), 0), kemarin: sum(antara(t0 - DAY, nowT - DAY)) };
 }
 
 /** Penjualan per golongan obat (bebas, keras, racikan, ...), dari golongan barang saat ini. */

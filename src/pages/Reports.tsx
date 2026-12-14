@@ -5,21 +5,23 @@ import { useApp, actorOf, useAsync, MoneyInput, Badge, Empty, Tabs, Waktu, More 
 import { rp, tgl, ymd, addDays, jam } from '../lib/fmt';
 import { ACC, ACCOUNTS, accName, balances, METODE, metodeNama, addExpense } from '../lib/core';
 import { rentang } from '../lib/rentang';
+import { Perkembangan } from './Perkembangan';
 import { plFromBalances, saleProfit, saleDiscount, inRange, toCSV, download, salesCSV } from '../lib/report';
 
 export function Reports() {
   const { can, page, go } = useApp();
-  const tab = (['jual', 'lr', 'neraca', 'jurnal', 'biaya'].includes(page.split('/')[1]) ? page.split('/')[1] : 'lr') as 'jual' | 'lr' | 'neraca' | 'jurnal' | 'biaya';
+  const tab = (['jual', 'lr', 'kembang', 'neraca', 'jurnal', 'biaya'].includes(page.split('/')[1]) ? page.split('/')[1] : 'lr') as 'jual' | 'lr' | 'kembang' | 'neraca' | 'jurnal' | 'biaya';
   const setTab = (k: string) => go('laporan/' + k);
   const [w, setW] = useState(() => rentang('bulan'));
   const { from, to } = w;
-  const tabs: [string, string][] = [['lr', 'Untung rugi'], ['jual', 'Penjualan'], ['neraca', 'Harta & utang'], ['jurnal', 'Untuk akuntan']];
-  if (can('finance.entry')) tabs.splice(2, 0, ['biaya', 'Catat biaya']);
+  const tabs: [string, string][] = [['lr', 'Untung rugi'], ['kembang', 'Perkembangan'], ['jual', 'Penjualan'], ['neraca', 'Harta & utang'], ['jurnal', 'Untuk akuntan']];
+  if (can('finance.entry')) tabs.splice(3, 0, ['biaya', 'Catat biaya']);
   return (
     <div className="page">
       <div className="page-h"><div><h1>Laporan uang</h1></div></div>
       <Tabs items={tabs} value={tab} onChange={setTab} />
-      {tab !== 'neraca' && <Waktu value={w} onChange={setW} />}
+      {tab !== 'neraca' && tab !== 'kembang' && <Waktu value={w} onChange={setW} />}
+      {tab === 'kembang' && <Perkembangan />}
       {tab === 'jual' && <Sales from={from} to={to} />}
       {tab === 'lr' && <ProfitLoss from={from} to={to} all={w.k === 'semua'} />}
       {tab === 'neraca' && <Balance />}

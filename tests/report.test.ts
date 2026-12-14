@@ -1,6 +1,6 @@
 // Hitungan dasbor pemilik dan laporan: fungsi murni, tanpa database.
 import { describe, it, expect } from 'vitest';
-import { plFromBalances, saleProfit, dailySeries, periodOf, matchScan, toCSV, kpi, change, byGroup, monthly } from '../src/lib/report';
+import { plFromBalances, saleProfit, dailySeries, periodOf, matchScan, toCSV, kpi, change, byGroup, monthly, hariBerjalan } from '../src/lib/report';
 import { ACC } from '../src/lib/core';
 
 const T = (d: string, h = 10) => new Date(`${d}T${String(h).padStart(2, '0')}:00:00`).getTime();
@@ -42,6 +42,14 @@ describe('laporan', () => {
     const m = monthly(ss, 2, T('2026-12-10'));
     expect(m[0]).toMatchObject({ ym: '2026-12', omzet: 16000, n: 2, hari: 10 });
     expect(m[1]).toMatchObject({ ym: '2026-11', omzet: 4000, hari: 30 });
+  });
+  it('hari ini dibanding kemarin sampai jam yang sama, bukan sehari penuh', () => {
+    const di = (d: string, j: string, total: number, modal: number, x: any = {}) => ({ ...sale(d, total, modal), metodeBayar: 'tunai', createdAt: new Date(`${d}T${j}:00`).getTime(), ...x });
+    const h = hariBerjalan([
+      di('2026-12-10', '09:00', 10000, 6000), di('2026-12-10', '09:30', 5000, 2000, { metodeBayar: 'qris_mandiri' }), di('2026-12-10', '09:40', 70000, 0, { status: 'void' }),
+      di('2026-12-09', '08:00', 8000, 0), di('2026-12-09', '20:00', 90000, 0), di('2026-12-08', '09:00', 1000, 0),
+    ], new Date('2026-12-10T10:00:00').getTime());
+    expect(h).toEqual({ n: 2, omzet: 15000, tunai: 10000, nontunai: 5000, laba: 7000, kemarin: 8000 });
   });
   it('scan barcode satuan menambah isi satuan itu', () => {
     const products = [{ id: 'a', sku: 'OBT-1', nama: 'Paracetamol' }];
