@@ -3,6 +3,8 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db, deviceCode } from '../db';
 import { logActivity } from '../lib/core';
 import { demoPin } from '../ui';
+import { APP_MODE } from '../platform/host';
+import { ResetData } from './Setup';
 
 /** "Rina (Owner)" cukup ditulis "Rina": perannya sudah tercetak di bawah nama. */
 const shortName = (u: any) => u.nama.replace(/\s*\(.*\)\s*$/, '');
@@ -14,6 +16,7 @@ export function Login({ onLogin, onTeknisi, online }: { onLogin: (id: string) =>
   const [sel, setSel] = useState<any>(null);
   const [pin, setPin] = useState('');
   const [err, setErr] = useState('');
+  const [reset, setReset] = useState(false);
 
   const tryPin = async (p: string) => {
     if (p.length < 4) return;
@@ -63,7 +66,8 @@ export function Login({ onLogin, onTeknisi, online }: { onLogin: (id: string) =>
         </div>
       )}
       <div className="rest" aria-hidden="true" />
-      {!sel && <button className="ghost tek-b" onClick={onTeknisi}>Teknisi</button>}
+      {!sel && <div className="tek-b">{APP_MODE === 'demo' && <button className="ghost" onClick={() => setReset(true)}>Reset data</button>}<button className="ghost" onClick={onTeknisi}>Teknisi</button></div>}
+      {reset && <ResetData onBatal={() => setReset(false)} />}
     </div>
   );
 }

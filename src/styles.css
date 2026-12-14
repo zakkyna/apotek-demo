@@ -262,7 +262,7 @@ section.card { margin: 12px 0; }
 .su-ok { width: 100%; min-height: 56px; font-size: 1.125rem; } .su-k { display: flex; justify-content: center; gap: 8px; margin-top: 8px; } .su-k:empty { display: none; }
 .cabinet.su-org { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); padding: 0; background: none; } .su-org .drawer { min-height: 168px; padding: 16px 16px 52px; } .su-org .drawer .etiket b { font-size: 1.625rem; }
 .su-struk { display: flex; justify-content: center; color-scheme: light; } .su-struk .receipt { margin: 0; border: 0; filter: drop-shadow(0 8px 16px rgb(0 0 0 / .35)); }
-.tek-b { align-self: center; color: var(--muted); font-weight: 400; margin: 4px 0; }
+.tek-b { display: flex; justify-content: space-between; padding: 4px clamp(4px, 4vw, 64px); } .tek-b button { color: var(--muted); font-weight: 400; }
 .rw-h h3 { flex: 1 0 auto; margin: 0; }
 .rw-l { list-style: none; margin: 12px 0 0; padding: 0; } .rw-l li { padding: 8px 0; border-top: 1px solid var(--line); } .rw-l code, .rw-l pre { display: block; font: 400 .8125rem/1.45 "Source Code Pro", monospace; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--muted); margin: 4px 0 0; }
 .rw-l summary { display: flex; align-items: flex-start; gap: 12px; min-height: var(--tap); cursor: pointer; list-style: none; } .rw-l summary > span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; } .rw-l summary small { display: block; }

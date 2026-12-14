@@ -2,8 +2,8 @@ import React, { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, store } from '../db';
 import { DEFAULT_ROLES } from '../lib/perms';
-import { FOOTER_AWAL, JUMLAH_LANGKAH, hapusKaryawan, keLangkah, selesaiSetup, simpanApotek, simpanKaryawan, simpanLaci, simpanPemilik } from '../lib/setup';
-import { MoneyInput } from '../ui';
+import { FOOTER_AWAL, JUMLAH_LANGKAH, hapusKaryawan, keLangkah, mulaiDariAwal, selesaiSetup, simpanApotek, simpanKaryawan, simpanLaci, simpanPemilik } from '../lib/setup';
+import { Confirm, MoneyInput } from '../ui';
 import { ReceiptView } from './Receipt';
 
 const TANYA = ['Siapa pemiliknya?', 'Apa nama apoteknya?', 'Siapa yang bekerja di sini?', 'Berapa uang di laci sekarang?', 'Seperti ini struknya'];
@@ -14,6 +14,12 @@ const CONTOH = { id: 'contoh', noStruk: 'CONTOH', createdAt: Date.now(), status:
 
 const Pin = ({ value, onChange }: { value: string; onChange: (v: string) => void }) => (
   <label>PIN 4 angka<input className="su-pin" inputMode="numeric" autoComplete="off" maxLength={4} value={value} onChange={(e) => onChange(e.target.value.replace(/\D/g, '').slice(0, 4))} /></label>
+);
+
+/** Untuk demo: kosongkan semua dan kembali ke persiapan awal. */
+export const ResetData = ({ onBatal }: { onBatal: () => void }) => (
+  <Confirm danger title="Reset data?" text="Akun, barang, stok, dan semua jualan di perangkat ini dihapus dan tidak bisa dikembalikan." yesLabel="Hapus semua" onNo={onBatal}
+    onYes={async () => { await mulaiDariAwal(); location.hash = ''; location.reload(); }} />
 );
 
 /** Pertama kali dibuka: pemilik menyiapkan apoteknya sendiri. Tiap langkah langsung tersimpan. */

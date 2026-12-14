@@ -4,7 +4,7 @@ import { useApp, actorOf, Confirm, Fold, Icon } from '../ui';
 import { jamKerja } from '../lib/absen';
 import { logActivity, saveSettings } from '../lib/core';
 import { connectBluetooth, connectUsb, disconnect, testPrint, support } from '../lib/printer';
-import { mulaiDariAwal } from '../lib/setup';
+import { ResetData } from './Setup';
 import { unduhCadangan } from './Perawatan';
 import { usePrinter, blockedMsg } from './Receipt';
 import { APP_MODE } from '../platform/host';
@@ -111,10 +111,10 @@ function SettingsForm() {
         <div className="row"><button onClick={() => unduhCadangan(actorOf(user))}>Unduh data untuk teknisi</button></div>
       </Fold>
       {APP_MODE === 'app' && <SyncPanel />}
-      {APP_MODE === 'demo' && <Fold title="Mulai dari awal">
-        <div className="row"><button className="danger" onClick={() => setAsk(true)}>Hapus semua data</button></div>
+      {APP_MODE === 'demo' && <Fold title="Reset data">
+        <div className="row"><button className="danger" onClick={() => setAsk(true)}>Reset data</button></div>
       </Fold>}
-      {ask && <Confirm danger title="Hapus semua data?" text="Akun, barang, stok, dan semua jualan di perangkat ini hilang dan tidak bisa dikembalikan." yesLabel="Hapus semua" onNo={() => setAsk(false)} onYes={async () => { setAsk(false); await mulaiDariAwal(); location.hash = ''; location.reload(); }} />}
+      {ask && <ResetData onBatal={() => setAsk(false)} />}
     </div>
   );
 }
