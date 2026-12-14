@@ -221,10 +221,8 @@ export function Pos() {
       <section className="pos-l">
         <LaciIngat />
         <KerjaBar tahan={() => { if (cart.length) toast('Selesaikan belanjaan dulu', 'err'); return cart.length > 0; }}><button className="ke-laci" onClick={() => go('laci')}>Uang laci</button></KerjaBar>
-        <div className="cari-b">
-          <ScanBox big grab autoFocus inputRef={inp} label="Cari obat" placeholder="Scan atau ketik nama obat" value={q} onChange={setQ} onCode={onCode} />
-          <button onClick={() => setCekHarga(true)}>Cek harga</button>
-        </div>
+        <ScanBox big grab autoFocus inputRef={inp} label="Cari obat" placeholder="Scan atau ketik nama obat" value={q} onChange={setQ} onCode={onCode} />
+        <button className="cek-b" onClick={() => setCekHarga(true)}><Icon name="tag" size={22} />Cek harga</button>
         {!cukup && <p className="cari-k">{q.trim() ? `Ketik ${minHuruf - q.trim().length} huruf lagi` : 'Scan barcodenya, atau ketik nama obat'}</p>}
         {cukup && q.trim() && !results.length && <div className="empty"><b>{angka ? `Kode ${q.trim()} belum terdaftar` : `"${q.trim()}" tidak ditemukan`}</b>{angka && <button className="primary" onClick={() => setKode(q.trim())}>Daftarkan kode ini</button>}</div>}
         {results.length > 0 && <div className="grid">
