@@ -669,7 +669,10 @@ section.card { margin: 12px 0; }
 .scanbox.big { border-color: var(--ink); margin: 8px 0; } .scanbox.big input { min-height: 54px; font-size: 1.125rem; }
 .scanbox .sb-b { flex: none; min-width: 44px; min-height: 44px; padding: 0; border: 0; background: transparent; color: var(--muted); }
 .scanbox .cam-b { color: var(--ink); border-left: 1px solid var(--line); border-radius: 0; min-width: 52px; }
-.pos-l > .scanbox.big { position: sticky; top: -16px; z-index: 2; }
+.cari-b { display: flex; gap: 8px; margin: 8px 0; position: sticky; top: -16px; z-index: 2; background: var(--bg); } .cari-b .scanbox { flex: 1; margin: 0; } .cari-b > button { flex: none; padding: 0 16px; }
+.cek-h { margin-top: 16px; } .cek-h .prod-h { padding: 0; } .cek-h .prod-h b { font-size: 1.25rem; } .cek-h > p { margin: 4px 0 0; }
+.cek-h dl { margin: 12px 0 0; border-bottom: 1px solid var(--line); } .cek-h dl > div { display: flex; justify-content: space-between; align-items: baseline; padding: 10px 0; border-top: 1px solid var(--line); } .cek-h dl > .pas { background: var(--primary-soft); margin: 0 -8px; padding: 10px 8px; }
+.cek-h dt { font-size: 1.0625rem; } .cek-h dd { margin: 0; } .cek-h dd b { font: 600 1.375rem/1.2 var(--num); } .cek-h dd s { color: var(--muted); margin-right: 10px; } .cek-h table { margin-top: 16px; }
 .cari-k { color: var(--muted); margin: 24px 0; text-align: center; }
 .lbl { display: block; font-size: .9375rem; color: var(--muted); }
 .pilih-l { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
@@ -734,7 +737,7 @@ section.card { margin: 12px 0; }
 
 @media (max-width: 860px) {
   .laci-ingat { flex-direction: column; align-items: stretch; } .laci-e { padding: 18px 20px; } .laci-e b { font-size: 2rem; } .laci-a { grid-template-columns: repeat(2, minmax(0, 1fr)); } .laci-a button:last-child:nth-child(odd) { grid-column: 1 / -1; }
-  .pos-l > .scanbox.big { top: 0; margin: 4px 0 8px; } .scanbox.big input { min-height: 50px; font-size: 1rem; }
+  .cari-b { top: 0; margin: 4px 0 8px; } .cari-b > button { width: 68px; padding: 0 8px; white-space: normal; line-height: 1.2; } .scanbox.big input { min-height: 50px; font-size: 1rem; }
   .izin-i { flex-direction: column; align-items: stretch; padding: 10px 16px; } .izin-i .row button { flex: 1; } .izin > .link { margin: 0 16px 8px; }
 }
 @media (max-width: 600px) {

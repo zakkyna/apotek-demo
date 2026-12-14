@@ -45,6 +45,15 @@ export function stockText(pcs: number, us: any[]) {
   return parts.join(' ') || '0';
 }
 
+/** Pencarian di kasir dan di Cek harga: nama, kode barang, atau barcode. Kosong sampai jumlah huruf minimal terpenuhi. */
+function cariBarang(cat: any, q: string, minHuruf: number): any[] {
+  const s = q.trim().toLowerCase();
+  if (s.length < minHuruf) return [];
+  const n = normCode(s).toLowerCase();
+  const list = s ? cat.products.filter((p: any) => p.nama.toLowerCase().includes(s) || (p.sku || '').toLowerCase().includes(s) || cat.unitsOf(p.id).some((u: any) => codesOf(u).some((c) => normCode(c).toLowerCase() === n))) : cat.products;
+  return list.slice(0, 40);
+}
+
 type Removal = { kind: 'kurang' | 'hapus' | 'kosong'; key?: string; toQty?: number };
 const ALASAN = ['Pelanggan batal', 'Salah pilih barang', 'Salah jumlah', 'Ganti satuan'];
 
@@ -112,6 +121,7 @@ export function Pos() {
   const [memberPick, setMemberPick] = useState(false);
   const [discDlg, setDiscDlg] = useState(false);
   const [kode, setKode] = useState('');
+  const [cekHarga, setCekHarga] = useState(false);
   const [showCart, setShowCart] = useState(false);
   const [removal, setRemoval] = useState<Removal | null>(null);
   const [pilihEd, setPilihEd] = useState<any>(null);
@@ -132,13 +142,7 @@ export function Pos() {
 
   const minHuruf = settings.kasirMinHuruf ?? 3;
   const cukup = q.trim().length >= minHuruf;
-  const results = useMemo(() => {
-    const s = q.trim().toLowerCase();
-    if (s.length < minHuruf) return [];
-    const n = normCode(s).toLowerCase();
-    const list = s ? cat.products.filter((p) => p.nama.toLowerCase().includes(s) || (p.sku || '').toLowerCase().includes(s) || cat.unitsOf(p.id).some((u) => codesOf(u).some((c) => normCode(c).toLowerCase() === n))) : cat.products;
-    return list.slice(0, 40);
-  }, [q, cat, minHuruf]);
+  const results = useMemo(() => cariBarang(cat, q, minHuruf), [q, cat, minHuruf]);
   const angka = sepertiKode(q);
 
   // Izin diskon hanya untuk isi belanjaan yang disetujui. Begitu isinya berubah, diskonnya gugur.
@@ -217,7 +221,10 @@ export function Pos() {
       <section className="pos-l">
         <LaciIngat />
         <KerjaBar tahan={() => { if (cart.length) toast('Selesaikan belanjaan dulu', 'err'); return cart.length > 0; }}><button className="ke-laci" onClick={() => go('laci')}>Uang laci</button></KerjaBar>
-        <ScanBox big grab autoFocus inputRef={inp} label="Cari obat" placeholder="Scan atau ketik nama obat" value={q} onChange={setQ} onCode={onCode} />
+        <div className="cari-b">
+          <ScanBox big grab autoFocus inputRef={inp} label="Cari obat" placeholder="Scan atau ketik nama obat" value={q} onChange={setQ} onCode={onCode} />
+          <button onClick={() => setCekHarga(true)}>Cek harga</button>
+        </div>
         {!cukup && <p className="cari-k">{q.trim() ? `Ketik ${minHuruf - q.trim().length} huruf lagi` : 'Scan barcodenya, atau ketik nama obat'}</p>}
         {cukup && q.trim() && !results.length && <div className="empty"><b>{angka ? `Kode ${q.trim()} belum terdaftar` : `"${q.trim()}" tidak ditemukan`}</b>{angka && <button className="primary" onClick={() => setKode(q.trim())}>Daftarkan kode ini</button>}</div>}
         {results.length > 0 && <div className="grid">
@@ -308,11 +315,48 @@ export function Pos() {
       }} />}
       {done && <ReceiptModal sale={done} auto onClose={() => { setDone(null); inp.current?.focus(); }} />}
       {kode && <KodeBaru code={kode} cat={cat} onClose={() => setKode('')} onDone={(u) => { setKode(''); setQ(''); if (u) add(u); else toast('Barang tersimpan. Isi stoknya dulu lewat Terima barang', 'err'); }} />}
+      {cekHarga && <CekHarga cat={cat} promos={promos} mtypes={mtypes} minHuruf={minHuruf} onClose={() => { setCekHarga(false); setTimeout(() => inp.current?.focus(), 50); }} />}
       {removal && <RemoveDialog r={removal} cart={cart} onClose={() => setRemoval(null)} onOk={(a) => doRemoval(removal, a)} />}
       {pilihEd && <PilihEd u={pilihEd} p={cat.products.find((x) => x.id === pilihEd.productId)} us={cat.unitsOf(pilihEd.productId)}
         eds={cat.eds(pilihEd.productId).map((e) => ({ ed: e.ed, pcs: e.pcs - pcsDi(pilihEd.productId, e.ed), ada: cart.find((l) => l.key === `${pilihEd.id}|${e.ed}`)?.qty || 0 }))}
         onPick={(ed) => { add(pilihEd, ed); setPilihEd(null); setTimeout(() => inp.current?.focus(), 50); }} onClose={() => setPilihEd(null)} />}
     </div>
+  );
+}
+
+/** Hanya melihat harga. Tidak terhubung ke belanjaan sama sekali, jadi tidak ada yang bisa ikut masuk. */
+function CekHarga({ cat, promos, mtypes, minHuruf, onClose }: { cat: any; promos: any[]; mtypes: any[]; minHuruf: number; onClose: () => void }) {
+  const { user } = useApp();
+  const [q, setQ] = useState('');
+  const [pilih, setPilih] = useState<{ pid: string; unitId?: string } | null>(null);
+  const results = useMemo(() => cariBarang(cat, q, minHuruf), [q, cat, minHuruf]);
+  const pid = pilih?.pid || (results.length === 1 ? results[0].id : null);
+  const p = pid && cat.products.find((x: any) => x.id === pid);
+  // Tercatat sekali per obat tiap popup dibuka: sering cek harga tanpa penjualan bisa jadi petunjuk di Pengawasan kasir.
+  const tercatat = useRef(new Set<string>());
+  useEffect(() => { if (p && !tercatat.current.has(p.id)) { tercatat.current.add(p.id); logActivity(actorOf(user), 'Cek harga', p.nama); } }, [p?.id]);
+  const onCode = (code: string) => { const u = findUnit(code, cat.units); if (u && cat.products.some((x: any) => x.id === u.productId)) setPilih({ pid: u.productId, unitId: u.id }); };
+  const kurang = minHuruf - q.trim().length;
+  const us = p ? cat.unitsOf(p.id) : [];
+  const harga = (persen: number) => priceCart(us.map((u: any) => ({ key: u.id, productId: p.id, nama: p.nama, unitNama: u.nama, isiPcs: u.isiPcs, qty: 1, hargaSatuan: u.hargaJual })), persen, promos, null).lines;
+  const biasa = p ? harga(0) : [];
+  const promo = biasa.find((l) => l.diskonPromo > 0)?.promoNama;
+  const st = p ? cat.stock(p.id) : 0;
+  return (
+    <Modal title="Cek harga" onClose={onClose}>
+      <ScanBox autoFocus label="Cari obat untuk dicek harganya" placeholder="Scan atau ketik nama obat" value={q} onChange={(v) => { setQ(v); setPilih(null); }} onCode={onCode} />
+      {p ? <div className="cek-h">
+        <div className="prod-h"><b>{p.nama}</b><Gol g={p.golongan} /></div>
+        <p className="muted">{st > 0 ? `Sisa ${stockText(st, us)}` : 'Stok habis'}</p>
+        <dl>{biasa.map((l) => <div key={l.key} className={l.key === pilih?.unitId ? 'pas' : ''}><dt>{l.unitNama}</dt><dd>{l.diskonPromo > 0 && <s>{rp(l.gross)}</s>}<b>{rp(l.net)}</b></dd></div>)}</dl>
+        {promo && <p className="disc">Sudah dipotong {promo}</p>}
+        {mtypes.some((t) => t.aktif !== false) && <table className="keep"><thead><tr><th>Harga member</th>{us.map((u: any) => <th key={u.id}>{u.nama}</th>)}</tr></thead>
+          <tbody>{mtypes.filter((t) => t.aktif !== false).map((t) => <tr key={t.id}><td>{t.nama}</td>{harga(t.diskonPersen || 0).map((l) => <td key={l.key}>{rp(l.net)}</td>)}</tr>)}</tbody></table>}
+      </div>
+        : results.length > 0 ? <div className="op-l">{results.map((x: any) => <button key={x.id} onClick={() => setPilih({ pid: x.id })}>{x.nama}</button>)}</div>
+        : kurang > 0 ? (q.trim() ? <p className="cari-k">Ketik {kurang} huruf lagi</p> : null)
+        : q.trim() ? <div className="empty"><b>{sepertiKode(q) ? `Kode ${q.trim()} belum terdaftar` : `"${q.trim()}" tidak ditemukan`}</b></div> : null}
+    </Modal>
   );
 }
 

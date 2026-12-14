@@ -43,7 +43,7 @@ export function ChangeList({ list }: { list?: any[] }) {
 }
 
 /** Aktivitas yang biasanya dilihat pemilik saat memeriksa satu akun. */
-const KEY_ACTS = ['Masuk', 'Penjualan', 'Hapus barang di belanjaan', 'Void transaksi', 'Retur penjualan', 'Transaksi tanpa struk', 'Ubah harga jual', 'Persetujuan'];
+const KEY_ACTS = ['Masuk', 'Penjualan', 'Hapus barang di belanjaan', 'Cek harga', 'Void transaksi', 'Retur penjualan', 'Transaksi tanpa struk', 'Ubah harga jual', 'Persetujuan'];
 
 /** Nama aktivitas yang tersimpan ditulis ulang dengan kata sehari-hari saat ditampilkan. */
 const AKSI: Record<string, string> = { 'Void transaksi': 'Batalkan transaksi', 'Retur penjualan': 'Barang dikembalikan', 'Input faktur PBF': 'Terima barang', 'Input faktur PBF (nomor ganda)': 'Terima barang (faktur ganda)', 'Bayar utang PBF': 'Bayar utang distributor', 'Void produksi racikan': 'Batalkan racikan', 'Produksi racikan': 'Siapkan racikan', 'Ubah resep racikan': 'Ubah racikan', 'Buat resep racikan': 'Tambah racikan', 'Rencana retur ke PBF': 'Kembalikan ke distributor', 'Cocokkan QRIS/EDC': 'Cocokkan dengan bank', 'Cetak struk (browser)': 'Cetak struk', 'Hitung kilat laporan pelanggan': 'Hitung stok dari laporan' };
