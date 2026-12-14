@@ -8,10 +8,9 @@ import { statusLaci, isiLaci, gerakLaci, hitungLaci, mintaHitung, batalMinta, ta
 
 /** Keadaan laci yang ikut berubah begitu ada jualan, hitungan, atau permintaan hitung. */
 export function useLaci(): StatusLaci | undefined {
-  const { settings } = useApp();
   const [tik, setTik] = useState(0);
   useEffect(() => { const i = setInterval(() => setTik((x) => x + 1), 60000); return () => clearInterval(i); }, []);
-  return useLiveQuery(() => statusLaci(settings), [settings, tik]);
+  return useLiveQuery(() => statusLaci(), [tik]);
 }
 /** Angka yang seharusnya hanya untuk pemilik dan pengawas. Yang menghitung baru melihat hasilnya setelah mengisi. */
 const bolehAngka = (user: any, can: (p: string) => boolean) => user.isOwner || can('fraud.view');
@@ -28,20 +27,19 @@ function CashInput({ value, onChange }: { value: number | null; onChange: (n: nu
 export function LaciIngat() {
   const { user, can, toast } = useApp();
   const s = useLaci();
-  const [buka, setBuka] = useState<'isi' | 'tutup' | 'mendadak' | null>(null);
+  const [buka, setBuka] = useState<'isi' | 'mendadak' | null>(null);
   const isi = s && (() => {
     if (s.ingat === 'isi') return user.isOwner ? { b: 'Isi uang laci', t: 'Cukup sekali. Setelah ini dihitung sendiri dari jualan tunai.', a: 'Isi sekarang', k: 'isi' as const } : null;
     if (!can('sale.create')) return null;
     if (s.ingat === 'minta') return user.isOwner ? { b: 'Menunggu laci dihitung', t: `Diminta ${kapan(s.minta.createdAt)}`, a: 'Batalkan', k: 'batal' as const } : { b: `${s.minta.userNama} minta uang laci dihitung sekarang`, t: 'Hitung semua uang tunai di laci, lalu ketik jumlahnya.', a: 'Hitung sekarang', k: 'mendadak' as const };
-    if (s.ingat === 'kemarin') return { b: 'Uang laci kemarin belum dihitung', t: 'Hitung dulu supaya selisihnya ketahuan.', a: 'Hitung sekarang', k: 'tutup' as const };
-    if (s.ingat === 'tutup') return { b: 'Sudah jam tutup toko', t: 'Hitung uang di laci sebelum pulang.', a: 'Tutup toko', k: 'tutup' as const };
+    if (s.ingat === 'kemarin') return { b: 'Uang laci kemarin belum dihitung', t: 'Hitung dulu supaya selisihnya ketahuan.', a: 'Hitung sekarang', k: 'mendadak' as const };
     return null;
   })();
   return <>
     {isi && <section className="laci-ingat" role="alert"><div><b>{isi.b}</b><span>{isi.t}</span></div>
       <button onClick={async () => { if (isi.k === 'batal') { await batalMinta(s!.minta.id, actorOf(user)); toast('Permintaan dibatalkan'); } else setBuka(isi.k); }}>{isi.a}</button></section>}
     {buka === 'isi' && <IsiLaci onClose={() => setBuka(null)} />}
-    {(buka === 'tutup' || buka === 'mendadak') && <HitungLaci tujuan={buka} onClose={() => setBuka(null)} />}
+    {buka === 'mendadak' && <HitungLaci tujuan="mendadak" onClose={() => setBuka(null)} />}
   </>;
 }
 
@@ -55,8 +53,8 @@ function IsiLaci({ onClose }: { onClose: () => void }) {
   </form></Modal>;
 }
 
-/** Ketik total uang, lalu langsung terlihat pas, kurang, atau lebih. Salah ketik bisa dihitung ulang. */
-export function HitungLaci({ tujuan, onClose }: { tujuan: 'tutup' | 'mendadak'; onClose: () => void }) {
+/** Ketik total uang, lalu langsung terlihat pas, kurang, atau lebih. Salah ketik bisa dihitung ulang. onSelesai = dihitung untuk mengakhiri kerja. */
+export function HitungLaci({ tujuan, onClose, onSelesai }: { tujuan: 'tutup' | 'mendadak'; onClose: () => void; onSelesai?: () => void }) {
   const { user, toast } = useApp();
   const [n, setN] = useState<number | null>(null);
   const [hasil, setHasil] = useState<any>(null);
@@ -67,13 +65,15 @@ export function HitungLaci({ tujuan, onClose }: { tujuan: 'tutup' | 'mendadak'; 
     try { setHasil(await hitungLaci(n, tujuan, actorOf(user), ulang)); } catch (er: any) { toast(er.message, 'err'); }
     setBusy(false);
   };
-  const judul = tujuan === 'tutup' ? 'Tutup toko' : 'Hitung uang laci';
+  // Uangnya pas: keluar sendiri setelah hasilnya sempat terbaca. Ada selisih: ditunggu, siapa tahu salah hitung.
+  useEffect(() => { if (!onSelesai || !hasil || hasil.selisih) return; const i = setTimeout(onSelesai, 2500); return () => clearTimeout(i); }, [hasil]);
+  const judul = onSelesai ? 'Akhiri kerja' : 'Hitung uang laci';
   if (hasil) return <Modal title={judul} onClose={onClose}>
     <div className={'laci-hasil ' + (hasil.selisih === 0 ? 'pas' : hasil.selisih < 0 ? 'kurang' : 'lebih')} role="status"><b>{hasilHitung(hasil.selisih)}</b><span>Uang di laci {rp(hasil.jumlah)}</span></div>
-    <div className="row end">{hasil.selisih !== 0 && <button onClick={() => { setUlang(hasil.id); setHasil(null); setN(null); }}>Hitung ulang</button>}<button className="primary" autoFocus onClick={onClose}>Selesai</button></div>
+    <div className="row end">{hasil.selisih !== 0 && <button onClick={() => { setUlang(hasil.id); setHasil(null); setN(null); }}>Hitung ulang</button>}<button className="primary" autoFocus onClick={onSelesai || onClose}>{onSelesai ? 'Keluar' : 'Selesai'}</button></div>
   </Modal>;
   return <Modal title={judul} onClose={onClose}><form className="stack-f" onSubmit={save}>
-    <label>Total uang tunai di laci<CashInput value={n} onChange={setN} /></label>
+    <label>{onSelesai ? 'Hitung dulu semua uang tunai di laci' : 'Total uang tunai di laci'}<CashInput value={n} onChange={setN} /></label>
     <div className="row end"><button type="button" className="ghost" onClick={onClose}>Batal</button><button className="primary" disabled={n === null || busy}>Cocokkan</button></div>
   </form></Modal>;
 }
@@ -110,7 +110,7 @@ export function Laci() {
   const [a, b] = batas(angka ? w : rentang('hari'));
   const semua = useLiveQuery(() => db.cashMoves.where('createdAt').between(a, b).reverse().toArray(), [a, b]);
   const rows = (semua || []).filter((m) => m.jenis !== 'minta' && (angka || m.userId === user.id));
-  const [buka, setBuka] = useState<'tambah' | 'ambil' | 'tutup' | null>(null);
+  const [buka, setBuka] = useState<'tambah' | 'ambil' | 'hitung' | null>(null);
   if (!s) return <p className="pad">Sebentar…</p>;
   const jual = can('sale.create');
   const minta = async () => { try { await mintaHitung(actorOf(user)); toast('Permintaan muncul di layar kasir'); } catch (e: any) { toast(e.message, 'err'); } };
@@ -125,7 +125,7 @@ export function Laci() {
         {jual && <div className="laci-a">
           <button onClick={() => setBuka('tambah')}>Tambah uang</button>
           <button onClick={() => setBuka('ambil')}>Ambil uang</button>
-          <button className="primary" onClick={() => setBuka('tutup')}>Tutup toko</button>
+          {user.isOwner && <button onClick={() => setBuka('hitung')}>Hitung uang laci</button>}
           {user.isOwner && <button disabled={!!s.minta} onClick={minta}>{s.minta ? 'Menunggu dihitung' : 'Minta hitung sekarang'}</button>}
         </div>}
         <h3>{angka ? 'Riwayat' : 'Catatan saya hari ini'}</h3>
@@ -133,7 +133,7 @@ export function Laci() {
         {semua && (!rows.length ? <Empty title="Belum ada" /> : <table><thead><tr><th className="nl">Waktu</th><th className="ti">Kejadian</th><th className="nl">Catatan</th><th>Oleh</th><th>Hasil</th><th className="mv">Jumlah</th>{user.isOwner && <th></th>}</tr></thead>
           <tbody>{rows.map((m) => <tr key={m.id} className={m.diulang ? 'void' : ''}>
             <td>{jam(m.createdAt)}</td>
-            <td><b>{m.jenis === 'hitung' && m.tujuan === 'tutup' ? 'Tutup toko' : NAMA_GERAK[m.jenis]}</b>{m.biaya && <> <Badge tone="blue">Biaya toko</Badge></>}{m.diulang && <> <Badge>Dihitung ulang</Badge></>}</td>
+            <td><b>{m.jenis === 'hitung' && m.tujuan === 'tutup' ? 'Akhiri kerja' : NAMA_GERAK[m.jenis]}</b>{m.biaya && <> <Badge tone="blue">Biaya toko</Badge></>}{m.diulang && <> <Badge>Dihitung ulang</Badge></>}</td>
             <td>{m.catatan}{m.jenis === 'hitung' && angka && m.kasir?.length > 0 && <span className="muted">Jualan tunai: {m.kasir.join(', ')}</span>}</td>
             <td>{m.userNama}{m.disetujuiNama && <small className="muted">, disetujui {m.disetujuiNama}</small>}</td>
             <td>{m.jenis === 'hitung' && !m.diulang ? <Hasil n={m.selisih} /> : null}</td>
@@ -142,7 +142,7 @@ export function Laci() {
           </tr>)}</tbody></table>)}
       </>}
       {(buka === 'tambah' || buka === 'ambil') && <GerakForm jenis={buka} onClose={() => setBuka(null)} />}
-      {buka === 'tutup' && <HitungLaci tujuan="tutup" onClose={() => setBuka(null)} />}
+      {buka === 'hitung' && <HitungLaci tujuan="mendadak" onClose={() => setBuka(null)} />}
     </div>
   );
 }

@@ -359,8 +359,10 @@ section.card { margin: 12px 0; }
 .pos-l { padding: 16px 24px 24px; overflow-y: auto; }
 .pos-r { background: var(--surface-2); display: flex; flex-direction: column; min-height: 0; padding: 16px 24px 26px; }
 .kerja { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin: 0 0 8px; }
-.kerja > span { margin-right: auto; color: var(--muted); font-size: .9375rem; }
-.kerja button { min-height: 44px; padding: 0 14px; } .kerja.belum .primary { flex: 1; min-height: 48px; }
+.kerja button { min-height: 44px; padding: 0 14px; }
+.jam-k { position: relative; display: flex; align-items: center; gap: 16px; flex: none; } .jam-k span { font-weight: 600; line-height: 1.25; text-align: right; font-variant-numeric: tabular-nums; } .jam-k small { display: block; color: var(--muted); font-weight: 400; font-size: .9375rem; } .jam-k button { min-height: 44px; padding: 0 16px; border-color: #3c6b5d; background: var(--bottle-2); color: var(--cream); }
+.side .ganti { margin-top: auto; color: var(--muted); }
+.mulai-k { width: min(420px, 100%); text-align: center; } .mulai-k .modal-b { padding: 32px 24px 24px; } .mulai-k b { display: block; font: 400 2.25rem/1.1 var(--display); overflow-wrap: anywhere; } .mulai-k p { margin: 8px 0 28px; color: var(--muted); font-size: 1.0625rem; } .mulai-k button { width: 100%; min-height: 60px; font-size: 1.1875rem; }
 /* Pengingat laci: kartu kuningan penuh, satu-satunya bidang pekat di halaman, supaya tidak terlewat */
 .laci-ingat { display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; padding: 14px 16px; margin: 0 0 12px; border-radius: var(--r-m); background: var(--brass); color: #1c1708; }
 .laci-ingat div { display: flex; flex-direction: column; min-width: 0; } .laci-ingat b { font-size: 1.1875rem; line-height: 1.3; } .laci-ingat span { line-height: 1.4; }
@@ -576,6 +578,8 @@ section.card { margin: 12px 0; }
   .m-only { display: inline; } .w-only { display: none; }
   .top { min-height: 52px; padding: 0 12px; gap: 4px; } .brand { gap: 8px; } .brand b { font-size: 1.3125rem; } .logo { width: 22px; height: 22px; } .logo svg { width: 20px; height: 20px; }
   /* Lainnya: satu layar penuh, hanya berisi menu yang belum ada di bar bawah */
+  /* HP: lama kerja dan tombolnya jadi satu, supaya judul halaman tetap muat */
+  .jam-k span { position: absolute; inset: 5px 0 auto; text-align: center; font-size: .75rem; font-weight: 400; color: var(--muted); pointer-events: none; white-space: nowrap; } .jam-k small { display: none; } .jam-k button { padding: 17px 8px 0; font-size: .9375rem; min-width: 100px; } #top-slot:not(:empty) ~ .jam-k { margin-left: 12px; } .top-t:has(~ #top-slot:not(:empty) ~ .jam-k) { font-size: 1.0625rem; } .side .ganti { margin-top: 24px; } .kerja { justify-content: flex-start; }
   .side { position: fixed; top: 52px; bottom: calc(56px + env(safe-area-inset-bottom)); left: 0; right: 0; width: auto; z-index: 20; padding: 0 16px 16px; gap: 0; visibility: hidden; opacity: 0; transform: translateY(8px); transition: transform .2s var(--ease), opacity .2s var(--ease), visibility .2s; }
   .side.open { visibility: visible; opacity: 1; transform: none; } .side .in-bot { display: none; }
   .side button { min-height: 48px; font-size: 1.0625rem; padding: 0 8px; margin: 0 -8px; } .nav-h { padding: 14px 0 2px; }

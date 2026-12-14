@@ -1,6 +1,6 @@
 /*
  * Absensi: mulai dan selesai kerja per orang. Tidak ada hubungannya dengan uang laci.
- * Catatan kerja memakai tabel shifts. Yang lupa menutup, ditutup sendiri saat keluar akun atau di akhir jam kerjanya.
+ * Catatan kerja memakai tabel shifts. Keluar sebentar (Ganti akun) tidak mengakhirinya. Yang lupa mengakhiri ditutup sendiri saat harinya habis.
  */
 import { db, put, now } from '../db';
 import { logActivity, type Actor } from './core';
@@ -17,11 +17,6 @@ export function akhirKerja(t: number, settings: any): number {
   const js = jamKerja(settings).filter((j) => pada(t, j.selesai) > t).sort((a, b) => Math.abs(pada(t, a.mulai) - t) - Math.abs(pada(t, b.mulai) - t));
   return js.length ? pada(t, js[0].selesai) : startOfDay(t) + DAY - 60000;
 }
-/** Jam tutup toko hari itu: akhir jadwal yang paling malam. */
-export function jamTutup(settings: any, t: number): number {
-  const js = jamKerja(settings);
-  return js.length ? Math.max(...js.map((j) => pada(t, j.selesai))) : startOfDay(t) + DAY;
-}
 
 export const kerjaSekarang = (userId: string) => db.shifts.where('kasirId').equals(userId).filter((s) => s.status === 'buka').first();
 
@@ -34,20 +29,19 @@ export async function mulaiKerja(actor: Actor) {
     return s;
   });
 }
-export async function selesaiKerja(userId: string, otomatis: null | 'keluar' | 'jam' = null, pukul = now()) {
+export async function selesaiKerja(userId: string, otomatis: null | 'jam' = null, pukul = now()) {
   return db.transaction('rw', db.tables, async () => {
     const s = await kerjaSekarang(userId);
     if (!s) return null;
     const r = await put('shifts', { ...s, status: 'tutup', tutupAt: Math.max(pukul, s.mulaiAt), otomatis });
-    await logActivity({ id: s.kasirId, nama: s.kasirNama }, 'Selesai kerja', otomatis ? 'ditutup otomatis' : '');
+    await logActivity({ id: s.kasirId, nama: s.kasirNama }, otomatis ? 'Tidak mengakhiri kerja' : 'Akhiri kerja', otomatis ? 'ditutup otomatis' : '');
     return r;
   });
 }
-/** Dipanggil berkala: yang jam kerjanya sudah habis ditutup tepat di jam itu, walau aplikasinya baru dibuka lagi besok. */
+/** Dipanggil berkala. Baru ditutup setelah harinya habis, supaya yang lembur tidak terputus; yang dicatat tetap jam selesai di jadwalnya. */
 export async function tutupLewatJam(settings: any) {
   for (const s of await db.shifts.where('status').equals('buka').toArray()) {
-    const akhir = akhirKerja(s.mulaiAt, settings);
-    if (now() >= akhir) await selesaiKerja(s.kasirId, 'jam', akhir);
+    if (now() >= startOfDay(s.mulaiAt) + DAY) await selesaiKerja(s.kasirId, 'jam', akhirKerja(s.mulaiAt, settings));
   }
 }
 export const durasi = (ms: number) => { const m = Math.max(0, Math.round(ms / 60000)), h = Math.floor(m / 60); return h ? `${h} jam${m % 60 ? ` ${m % 60} menit` : ''}` : `${m} menit`; };

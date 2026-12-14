@@ -79,7 +79,7 @@ function SettingsForm() {
       </Fold>
       <Fold title="Jam kerja">
         <div className="jam-l">{jk.map((j: any, i: number) => <div key={i} className="jam-i"><label>Mulai<input type="time" value={j.mulai} onChange={(e) => setJk(i, 'mulai', e.target.value)} /></label><label>Selesai<input type="time" value={j.selesai} onChange={(e) => setJk(i, 'selesai', e.target.value)} /></label><button className="ghost icon" aria-label="Hapus jam kerja" onClick={() => setS({ ...s, jamKerja: jk.filter((_: any, k: number) => k !== i) })}><Icon name="silang" size={18} /></button></div>)}</div>
-        <p className="muted small">Yang lupa menekan Selesai kerja ditutup otomatis di jam selesai{jk.length ? '' : ', atau di akhir hari bila kosong'}.</p>
+        <p className="muted small">Yang lupa menekan Akhiri kerja dicatat selesai {jk.length ? 'di jam selesainya' : 'di akhir hari'} dan diberi tanda Tidak diakhiri.</p>
         <div className="row end">{jk.length < 4 && <button onClick={() => setS({ ...s, jamKerja: [...jk, { mulai: '08:00', selesai: '16:00' }] })}>Tambah jam kerja</button>}<button className="primary" onClick={saveJam}>Simpan</button></div>
       </Fold>
       <Fold title="Saran belanja">

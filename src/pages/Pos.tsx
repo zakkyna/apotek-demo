@@ -12,7 +12,6 @@ import { mulaiKerja } from '../lib/absen';
 import { ReceiptModal, usePrinter } from './Receipt';
 import { KodeBaru } from './BarangForm';
 import { LaciIngat } from './Laci';
-import { KerjaBar } from './Absen';
 
 export function useCatalog() {
   const products = useLiveQuery(() => db.products.filter((p) => p.aktif).toArray(), []) || [];
@@ -220,7 +219,7 @@ export function Pos() {
     <div className="pos">
       <section className="pos-l">
         <LaciIngat />
-        <KerjaBar tahan={() => { if (cart.length) toast('Selesaikan belanjaan dulu', 'err'); return cart.length > 0; }}><button className="ke-laci" onClick={() => go('laci')}>Uang laci</button></KerjaBar>
+        <div className="kerja"><button className="ke-laci" onClick={() => go('laci')}>Uang laci</button></div>
         <ScanBox big grab autoFocus inputRef={inp} label="Cari obat" placeholder="Scan atau ketik nama obat" value={q} onChange={setQ} onCode={onCode} />
         <button className="cek-b" onClick={() => setCekHarga(true)}><Icon name="tag" size={22} />Cek harga</button>
         {!cukup && <p className="cari-k">{q.trim() ? `Ketik ${minHuruf - q.trim().length} huruf lagi` : 'Scan barcodenya, atau ketik nama obat'}</p>}
@@ -305,7 +304,7 @@ export function Pos() {
         }} />}
       {pay && <PayDialog total={total} onClose={() => setPay(false)} onPay={async (metode, dibayar, ref) => {
         try {
-          // Lupa menekan Mulai kerja tidak menahan jualan: jam mulainya dicatat dari transaksi pertama.
+          // Biasanya sudah mulai, jadi ini mengembalikan catatan kerja yang sedang berjalan.
           const sh = user.isOwner ? null : await mulaiKerja(actorOf(user));
           const sale = await createSale({ items: priced.lines, memberId, memberNama: member?.nama, memberTypeNama: mtype?.nama, memberCara, alasanDiskon, diskonManual, metodeBayar: metode, dibayar, refBayar: ref, actor: actorOf(user), approvedBy: approver && approver.id !== user.id ? actorOf(approver) : null, shiftId: sh?.id ?? null });
           reset(); setDone(sale);

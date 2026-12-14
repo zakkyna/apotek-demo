@@ -7,7 +7,6 @@ import { db, put, uid, now } from '../db';
 import { ACC, postJournal, logActivity, todayYmd, tx, type Actor } from './core';
 import { canApprove, effectivePerms } from './perms';
 import { rp, ymd, startOfDay } from './fmt';
-import { jamTutup } from './absen';
 
 export type GerakLaci = { jenis: 'tambah' | 'ambil'; jumlah: number; catatan?: string; biaya?: boolean };
 export const NAMA_GERAK: Record<string, string> = { isi: 'Isi awal laci', tambah: 'Tambah uang', ambil: 'Ambil uang', hitung: 'Dihitung' };
@@ -100,7 +99,7 @@ export async function hitungLaci(jumlah: number, tujuan: 'tutup' | 'mendadak', a
     const m = await put('cashMoves', { id: uid(), jenis: 'hitung', tujuan, jumlah, seharusnya, selisih, sejak, kasir, ulangDari: lama?.id || null, userId: actor.id, userNama: actor.nama });
     if (selisih) await selisihJurnal(m.id, selisih, 'Selisih uang laci');
     for (const r of await db.cashMoves.where('jenis').equals('minta').toArray()) if (r.status === 'menunggu') await put('cashMoves', { ...r, status: 'selesai', hitungId: m.id });
-    await logActivity(actor, tujuan === 'tutup' ? 'Tutup toko' : 'Hitung uang laci', `${rp(jumlah)} · ${hasilHitung(selisih)}${lama ? ` · mengulang hitungan ${rp(lama.jumlah)}` : ''}`);
+    await logActivity(actor, 'Hitung uang laci', `${rp(jumlah)} · ${hasilHitung(selisih)}${lama ? ` · mengulang hitungan ${rp(lama.jumlah)}` : ''}`);
     return m;
   });
 }
@@ -127,9 +126,9 @@ export async function batalMinta(id: string, actor: Actor) {
   await logActivity(actor, 'Batal minta hitung uang laci');
 }
 
-export type StatusLaci = { siap: boolean; seharusnya: number; terakhir: any; minta: any; ingat: 'isi' | 'minta' | 'kemarin' | 'tutup' | null };
+export type StatusLaci = { siap: boolean; seharusnya: number; terakhir: any; minta: any; ingat: 'isi' | 'minta' | 'kemarin' | null };
 /** Keadaan laci sekarang, termasuk pengingat mana yang perlu ditampilkan. */
-export async function statusLaci(settings: any): Promise<StatusLaci> {
+export async function statusLaci(): Promise<StatusLaci> {
   const t = now(), semua = await db.cashMoves.toArray();
   const siap = semua.some((m) => m.jenis === 'isi');
   const akhir = await terakhir();
@@ -140,7 +139,6 @@ export async function statusLaci(settings: any): Promise<StatusLaci> {
   else {
     const tunai = (await db.sales.where('createdAt').above(akhir.createdAt).toArray()).filter((s) => s.metodeBayar === 'tunai' && s.createdAt <= t);
     if (tunai.some((s) => ymd(s.createdAt) < ymd(t))) ingat = 'kemarin';
-    else if (tunai.length && t >= jamTutup(settings, t)) ingat = 'tutup';
   }
   return { siap, seharusnya: await saldoLaci(t), terakhir: akhir, minta, ingat };
 }

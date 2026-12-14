@@ -2,7 +2,7 @@
 import 'fake-indexeddb/auto';
 import { describe, it, expect, beforeAll } from 'vitest';
 import { checkIntegrity } from '../server/integrity.mjs';
-import { akhirKerja, jamTutup } from '../src/lib/absen';
+import { akhirKerja } from '../src/lib/absen';
 import { receiptLines } from '../src/lib/printer';
 import { plFromBalances } from '../src/lib/report';
 
@@ -94,17 +94,15 @@ describe('uang laci', () => {
   it('hitung mendadak muncul sampai ada yang menghitung', async () => {
     await expect(laci.mintaHitung(SARI)).rejects.toThrow('pemilik');
     await laci.mintaHitung(RINA); await laci.mintaHitung(RINA);
-    expect((await laci.statusLaci({})).ingat).toBe('minta'); await jeda();
+    expect((await laci.statusLaci()).ingat).toBe('minta'); await jeda();
     await laci.hitungLaci(await laci.saldoLaci(), 'mendadak', SARI);
-    expect((await laci.statusLaci({})).minta).toBeNull();
+    expect((await laci.statusLaci()).minta).toBeNull();
   });
-  it('pengingat muncul bila jualan tunai kemarin belum dihitung, dan saat sudah jam tutup', async () => {
+  it('pengingat muncul bila jualan tunai kemarin belum dihitung, tidak di hari yang sama', async () => {
     const t = Date.now(); await jeda();
-    expect((await laci.statusLaci({})).ingat).toBeNull();
-    await jual();
-    dbm.setClock(t + 86400000); expect((await laci.statusLaci({})).ingat).toBe('kemarin'); dbm.setClock(null);
-    const d = new Date(); d.setHours(23, 58, 0, 0); dbm.setClock(d.getTime());
-    expect((await laci.statusLaci({ jamKerja: [{ mulai: '07:00', selesai: '21:00' }] })).ingat).toBe('tutup'); dbm.setClock(null);
+    expect((await laci.statusLaci()).ingat).toBeNull();
+    await jual(); expect((await laci.statusLaci()).ingat).toBeNull();
+    dbm.setClock(t + 86400000); expect((await laci.statusLaci()).ingat).toBe('kemarin'); dbm.setClock(null);
   });
 });
 
@@ -113,17 +111,17 @@ describe('absensi', () => {
   const j = (h: number, m = 0) => new Date(2026, 11, 10, h, m).getTime();
   it('jam selesai mengikuti jadwal yang paling dekat dengan jam mulai', () => {
     expect(akhirKerja(j(6, 50), jk)).toBe(j(14)); expect(akhirKerja(j(13, 50), jk)).toBe(j(21)); expect(akhirKerja(j(14, 5), jk)).toBe(j(21));
-    expect(akhirKerja(j(22), jk)).toBe(j(23, 59)); expect(akhirKerja(j(8), {})).toBe(j(23, 59)); expect(jamTutup(jk, j(8))).toBe(j(21));
+    expect(akhirKerja(j(22), jk)).toBe(j(23, 59)); expect(akhirKerja(j(8), {})).toBe(j(23, 59));
   });
-  it('satu orang satu catatan berjalan; keluar akun menutup dengan tanda otomatis; uang tidak ikut berubah', async () => {
+  it('satu orang satu catatan berjalan; mengakhiri kerja tidak mengubah uang laci', async () => {
     const a = await laci.saldoLaci();
     const s = await absen.mulaiKerja(kasir); expect((await absen.mulaiKerja(kasir)).id).toBe(s.id);
-    const r = await absen.selesaiKerja(kasir.id, 'keluar');
-    expect([r.status, r.otomatis, await absen.selesaiKerja(kasir.id), await laci.saldoLaci()]).toEqual(['tutup', 'keluar', null, a]);
+    const r = await absen.selesaiKerja(kasir.id);
+    expect([r.status, r.otomatis, await absen.selesaiKerja(kasir.id), await laci.saldoLaci()]).toEqual(['tutup', null, null, a]);
   });
-  it('yang lupa menutup kemarin ditutup tepat di jam selesai, bukan di jam aplikasi dibuka', async () => {
+  it('yang lembur tidak diputus; yang lupa ditutup besoknya dengan jam selesai di jadwal, bukan jam aplikasi dibuka', async () => {
     dbm.setClock(j(7, 5)); const s = await absen.mulaiKerja(kasir);
-    dbm.setClock(j(13)); await absen.tutupLewatJam(jk); expect((await dbm.db.shifts.get(s.id)).status).toBe('buka');
+    dbm.setClock(j(19)); await absen.tutupLewatJam(jk); expect((await dbm.db.shifts.get(s.id)).status).toBe('buka');
     dbm.setClock(j(13) + 86400000); await absen.tutupLewatJam(jk); dbm.setClock(null);
     expect(await dbm.db.shifts.get(s.id)).toMatchObject({ status: 'tutup', tutupAt: j(14), otomatis: 'jam' });
   });

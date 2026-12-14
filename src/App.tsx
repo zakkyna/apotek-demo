@@ -24,8 +24,8 @@ import { Perangkat } from './pages/Perangkat';
 import { Settings } from './pages/Settings';
 import { Watch } from './pages/Watch';
 import { Laci } from './pages/Laci';
-import { Absen } from './pages/Absen';
-import { selesaiKerja, tutupLewatJam } from './lib/absen';
+import { Absen, AkhiriKerja, JamKerja, MulaiKerja } from './pages/Absen';
+import { kerjaSekarang, selesaiKerja, tutupLewatJam } from './lib/absen';
 import { Lapor } from './pages/Lapor';
 import { SyncChip } from './pages/SyncPanel';
 import { daftarPerangkat } from './lib/perangkat';
@@ -106,6 +106,8 @@ export default function App() {
   const [toastMsg, setToast] = useState<{ m: string; k: string } | null>(null);
   const [appr, setAppr] = useState<{ perm: string; alasan: string; kunci: string; data?: any; res: (u: any) => void } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [akhiri, setAkhiri] = useState(false);
+  const kerja = useLiveQuery(async () => ({ id: userId, s: userId ? (await kerjaSekarang(userId)) || null : null }), [userId]);
   const tRef = useRef<any>();
 
   useEffect(() => {
@@ -124,9 +126,8 @@ export default function App() {
     return new Promise<any>((res) => setAppr({ perm, alasan, kunci: kunci || alasan, data, res }));
   }, [perms, user]);
   const logout = useCallback(async () => {
-    if (user) await selesaiKerja(user.id, 'keluar');
     if (user) await logActivity({ id: user.id, nama: user.nama }, 'Keluar', `Perangkat ${deviceCode()}`);
-    store.del('sessionUser'); setUserId(null); setMenuOpen(false);
+    store.del('sessionUser'); setUserId(null); setMenuOpen(false); setAkhiri(false);
   }, [user]);
 
   // Perangkat terdaftar sendiri begitu apoteknya ada. Di aplikasi terpasang, daftar dari server ditarik dulu supaya nomornya tidak kembar.
@@ -135,7 +136,7 @@ export default function App() {
     (APP_MODE === 'app' ? syncNow() : Promise.resolve()).then(() => daftarPerangkat()).catch((e) => clientLog('error', 'gagal mendaftarkan perangkat', e));
   }, [settings.id]);
 
-  // Yang lupa menekan Selesai kerja ditutup sendiri begitu jam kerjanya habis.
+  // Yang lupa menekan Akhiri kerja ditutup sendiri begitu harinya habis.
   useEffect(() => {
     if (!settings.id) return;
     const cek = () => { tutupLewatJam(settings).catch(() => {}); };
@@ -159,37 +160,49 @@ export default function App() {
   const bottomKeys = user.isOwner ? ['beranda', 'kasir', 'laporan', 'produk'] : ['beranda', 'kasir', 'transaksi', 'produk'];
   const bottom = visible.filter((p) => bottomKeys.includes(p.key)).slice(0, 4);
   const nama = user.nama.replace(/\s*\(.*\)\s*$/, '');
+  // Karyawan bekerja dulu baru bisa memakai aplikasinya. Pemilik dan superadmin tidak diabsen.
+  const kerjaku = kerja?.id === userId ? kerja.s : undefined;
+  const belum = !user.isOwner && kerjaku === null && !akhiri;
+  const kunci = belum ? { inert: '' } : {}; // menu di belakang popup tidak bisa dicapai, termasuk lewat keyboard
+  const mulaiAkhiri = () => {
+    if (JSON.parse(store.get('belanja:' + user.id) || '{}').cart?.length) { toast('Selesaikan belanjaan dulu', 'err'); return go('kasir'); }
+    setAkhiri(true);
+  };
   const peran = user.isSuper ? 'Pengembang' : user.isOwner ? 'Pemilik' : (user.roles || []).map((r: string) => roles.find((x) => x.kode === r)?.nama || r).join(' + ');
 
   return (
     <Ctx.Provider value={ctx}>
       <div className="shell">
-        <header className="top">
+        <header className="top" {...kunci}>
           <div className={'brand' + (menuOpen || (cur && cur.key !== 'beranda') ? ' lg' : '')}><span className="logo"><Cross /></span><b>{settings.namaApotek || 'Apotek'}</b></div>
           <div className="top-t" role="heading" aria-level={1}>{menuOpen ? 'Menu lainnya' : cur?.key === 'beranda' ? '' : cur?.label}</div>
           <div id="top-slot" />
           {APP_MODE === 'app' && <SyncChip />}
           <span className="who">{nama}<small>{peran}</small></span>
-          <button className="ghost out-b" onClick={logout} title="Keluar dari akun ini"><Icon name="keluar" size={20} /><span className="hide-s">Keluar</span></button>
+          {user.isOwner ? <button className="ghost out-b" onClick={logout} title="Keluar dari akun ini"><Icon name="keluar" size={20} /><span className="hide-s">Keluar</span></button>
+            : kerjaku && <JamKerja mulai={kerjaku.mulaiAt} onAkhiri={mulaiAkhiri} />}
         </header>
         {!online && <div className="offline-bar" role="status"><Icon name="awan" size={26} /><div><b>Tidak ada internet</b>Tetap bisa jualan.</div></div>}
         <IzinBar />
         {memoryOnly && <div className="notice">Data hilang saat halaman ditutup.</div>}
-        <div className="body">
+        <div className="body" {...kunci}>
           <nav className={'side' + (menuOpen ? ' open' : '')} aria-label="Menu utama">
-            <div className="me"><span><b>{nama}</b><small>{peran}</small></span><button onClick={logout}><Icon name="keluar" size={18} />Keluar</button></div>
+            <div className="me"><span><b>{nama}</b><small>{peran}</small></span>{user.isOwner && <button onClick={logout}><Icon name="keluar" size={18} />Keluar</button>}</div>
             {GROUPS.map((g) => {
               const items = visible.filter((p) => p.group === g);
               if (!items.length) return null;
               return <React.Fragment key={g}><p className={'nav-h' + (items.every((p) => bottom.includes(p)) ? ' in-bot' : '')}>{g}</p>{items.map((p) => <button key={p.key} className={(p === cur ? 'act' : '') + (bottom.includes(p) ? ' in-bot' : '')} aria-current={p === cur ? 'page' : undefined} onClick={() => go(p.key)}><Icon name={p.icon} size={20} />{p.label}</button>)}</React.Fragment>;
             })}
+            {!user.isOwner && <button className="ganti" onClick={logout}><Icon name="keluar" size={20} />Ganti akun</button>}
           </nav>
-          <main className="main" onClick={() => menuOpen && setMenuOpen(false)}>{cur ? <cur.C /> : <p className="pad">Akun ini belum punya izin. Minta pemilik apotek mengaturnya.</p>}</main>
+          <main className="main" onClick={() => menuOpen && setMenuOpen(false)}>{!user.isOwner && !kerjaku ? null : cur ? <cur.C /> : <p className="pad">Akun ini belum punya izin. Minta pemilik apotek mengaturnya.</p>}</main>
         </div>
-        <nav className="bottom" aria-label="Menu cepat">
+        <nav className="bottom" aria-label="Menu cepat" {...kunci}>
           {bottom.map((p) => <button key={p.key} className={p === cur && !menuOpen ? 'act' : ''} onClick={() => go(p.key)}><Icon name={p.icon} />{p.short}</button>)}
           <button className={menuOpen || (cur && !bottom.includes(cur)) ? 'act' : ''} aria-expanded={menuOpen} onClick={() => setMenuOpen((v) => !v)}><Icon name="lain" />Lainnya</button>
         </nav>
+        {belum && <MulaiKerja />}
+        {akhiri && kerjaku && <AkhiriKerja mulai={kerjaku.mulaiAt} onClose={() => setAkhiri(false)} onSelesai={async () => { await selesaiKerja(user.id); await logout(); }} />}
         {toastMsg && <div className={'toast ' + toastMsg.k} role="status">{toastMsg.m}</div>}
         {appr && <ApproveDialog perm={appr.perm} alasan={appr.alasan} kunci={appr.kunci} data={appr.data} onDone={(u) => { appr.res(u); setAppr(null); }} />}
       </div>

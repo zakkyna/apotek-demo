@@ -9,7 +9,6 @@ import { useCatalog, stockText } from './Pos';
 import { dueBadge } from './Payables';
 import { Owner } from './Owner';
 import { LaciIngat, useLaci, teksTerakhir } from './Laci';
-import { KerjaBar } from './Absen';
 
 /** Beranda: pemilik (atau yang boleh lihat laporan dan pengawasan) melihat dasbor lengkap; karyawan melihat pintasan kerja. */
 export function Beranda() {
@@ -130,7 +129,6 @@ export function Home() {
   return (
     <div className="page">
       <div className="hello"><h1>{hariIni()}</h1><p>Yang bertugas: {user.nama}</p></div>
-      <KerjaBar />
       <LaciIngat />
       <div className="tiles">
         {tiles.filter((t) => t[4]).map(([k, ic, b, sm], i) => (
