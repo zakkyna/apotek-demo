@@ -25,4 +25,8 @@ export async function cocokTotp(rahasia: string, kode: string, saat = Date.now()
   return false;
 }
 
-export const alamatTotp = (rahasia: string, akun: string, aplikasi: string) => `otpauth://totp/${encodeURIComponent(aplikasi)}:${encodeURIComponent(akun)}?secret=${rahasia}&issuer=${encodeURIComponent(aplikasi)}`;
+/** `apotek` menjadi judulnya di aplikasi authenticator. Titik dua dipakai sebagai pemisah, jadi tidak boleh ada di dalamnya. */
+export function alamatTotp(rahasia: string, akun: string, apotek: string) {
+  const judul = encodeURIComponent(apotek.replace(/:/g, ' '));
+  return `otpauth://totp/${judul}:${encodeURIComponent(akun)}?secret=${rahasia}&issuer=${judul}`;
+}

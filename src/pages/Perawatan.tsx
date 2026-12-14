@@ -1,4 +1,5 @@
 import React, { useRef, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
 import { version } from '../../package.json';
 import { db, store, deviceCode, memoryOnly, TABLE_NAMES } from '../db';
 import { useApp, actorOf, useAsync, Badge, Confirm, Empty, Icon } from '../ui';
@@ -18,6 +19,7 @@ export function Perawatan() {
   const [v, setV] = useState(0);
   const [pulih, setPulih] = useState<ReturnType<typeof bacaCadangan> | null>(null);
   const file = useRef<HTMLInputElement>(null);
+  const ini = useLiveQuery(() => db.devices.get(deviceCode()), []);
   const cek = useAsync(periksaData, [v]);
   const isi = useAsync(async () => Promise.all(TABLE_NAMES.map(async (n: string) => [n, await (db as any)[n].count()] as [string, number])), [v]);
   const log = takeLogs(200).reverse();
@@ -46,7 +48,7 @@ export function Perawatan() {
       <section className="card"><h3>Akun</h3><div className="row"><button onClick={() => go('akun')}>Reset PIN pemilik atau karyawan</button></div></section>
 
       <section className="card"><h3>Perangkat ini</h3>
-        <dl className="rw-d"><dt>Versi</dt><dd>{version}</dd><dt>Kode</dt><dd>{deviceCode()}</dd><dt>Penyimpanan</dt><dd>{memoryOnly ? 'sementara, hilang saat ditutup' : 'tetap'}</dd><dt>Browser</dt><dd>{navigator.userAgent}</dd>
+        <dl className="rw-d"><dt>Versi</dt><dd>{version}</dd><dt>Nama</dt><dd>{ini?.nama}</dd><dt>Kode</dt><dd>{deviceCode()}</dd><dt>Penyimpanan</dt><dd>{memoryOnly ? 'sementara, hilang saat ditutup' : 'tetap'}</dd><dt>Browser</dt><dd>{navigator.userAgent}</dd>
           <dt>Isi data</dt><dd>{isi?.filter(([, n]) => n).map(([t, n]) => `${t} ${num(n)}`).join(', ') || 'kosong'}</dd></dl>
       </section>
       {pulih && <Confirm danger title="Ganti semua data di perangkat ini?" text={`Data sekarang diganti cadangan dari perangkat ${pulih.perangkat}, ${waktu(pulih.dibuatAt)}: ${num(pulih.tabel.products?.length || 0)} barang, ${num(pulih.tabel.sales?.length || 0)} jualan. Tidak bisa dibatalkan.`} yesLabel="Ganti semua"

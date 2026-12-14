@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { deviceCode, memoryOnly } from '../db';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db, deviceCode, memoryOnly } from '../db';
 import { useApp, actorOf, Confirm, Fold, Icon } from '../ui';
 import { jamKerja } from '../lib/absen';
 import { logActivity, saveSettings } from '../lib/core';
@@ -23,7 +24,8 @@ export function Settings() {
 }
 
 function SettingsForm() {
-  const { settings, user, toast } = useApp();
+  const { settings, user, toast, go } = useApp();
+  const ini = useLiveQuery(() => db.devices.get(deviceCode()), []);
   const [s, setS] = useState({ ...settings });
   const [ask, setAsk] = useState(false);
   const printer = usePrinter();
@@ -106,9 +108,9 @@ function SettingsForm() {
         <div className="row"><button onClick={async () => { resetPaper(); bump((x) => x + 1); await logActivity(actorOf(user), 'Ganti gulungan struk', `perangkat ${deviceCode()}`); toast('Gulungan baru dicatat'); }}>Sudah ganti gulungan</button></div>
       </Fold>
       <Fold title="Perangkat ini">
-        <p>Kode di nomor struk: <b>{deviceCode()}</b></p>
+        <p>Nama: <b>{ini?.nama}</b><br />Kode di nomor struk: <b>{deviceCode()}</b></p>
         {memoryOnly && <p className="err">Data hilang saat halaman ditutup</p>}
-        <div className="row"><button onClick={() => unduhCadangan(actorOf(user))}>Unduh data untuk teknisi</button></div>
+        <div className="row wrap"><button onClick={() => go('perangkat')}>Lihat semua perangkat</button><button onClick={() => unduhCadangan(actorOf(user))}>Unduh data untuk teknisi</button></div>
       </Fold>
       {APP_MODE === 'app' && <SyncPanel />}
       {APP_MODE === 'demo' && <Fold title="Reset data">

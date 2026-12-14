@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
 import { useApp, Confirm } from '../ui';
 import { api } from '../platform/api';
 import { desktop, serverUrl } from '../platform/host';
 import { syncNow, syncState, onSync, type SyncState } from '../sync/engine';
 import { pendingLogCount } from '../platform/clientLog';
 import { resetLocal } from '../sync/bootstrap';
-import { store } from '../db';
+import { db, store } from '../db';
 
 export function useSync(): SyncState {
   const [s, setS] = useState(syncState());
@@ -36,6 +37,7 @@ export function SyncPanel() {
   const [printers, setPrinters] = useState<{ name: string; isDefault: boolean }[]>([]);
   const [askReset, setAskReset] = useState(false);
   const owner = !!user?.isOwner;
+  const nama = new Map((useLiveQuery(() => db.devices.toArray(), []) || []).map((d) => [d.id, d.nama]));
 
   const load = async () => {
     if (!owner) return;
@@ -71,7 +73,7 @@ export function SyncPanel() {
             {(info.mode !== 'desktop' || allowLan) && info.lanUrls?.length > 0 && <p className="small">Di HP/PDA, buka Chrome ke: {info.lanUrls.map((u: string) => <b key={u} style={{ marginRight: 8 }}>{u}</b>)}</p>}
             {info.mode !== 'cloud' && <p className="muted small">Alamat lokal tanpa HTTPS: kasir di HP tetap bisa jualan, tapi printer Bluetooth dan mode offline di browser HP butuh HTTPS. Lihat spec bagian sinkron.</p>}
             <div className="tbl-wrap"><table><thead><tr><th>Perangkat</th><th>Kode</th><th>Terakhir aktif</th><th></th></tr></thead>
-              <tbody>{info.devices.map((d: any) => <tr key={d.code} className={d.revoked ? 'muted' : ''}><td>{d.name}</td><td>{d.code}</td><td>{new Date(d.lastSeen).toLocaleString('id-ID')}</td>
+              <tbody>{info.devices.map((d: any) => <tr key={d.code} className={d.revoked ? 'muted' : ''}><td>{nama.get(d.code) || d.name}</td><td>{d.code}</td><td>{new Date(d.lastSeen).toLocaleString('id-ID')}</td>
                 <td>{d.code === store.get('deviceCode') ? <span className="muted small">perangkat ini</span> : !d.revoked && <button className="ghost" onClick={async () => { await api('/api/admin/devices/revoke', { body: { code: d.code } }); load(); }}>Cabut</button>}</td></tr>)}</tbody></table></div>
             {info.license?.license && <p className="small">Lisensi {info.license.license.id} · {info.license.license.customer}{info.license.license.maxDevices ? ` · maks ${info.license.license.maxDevices} perangkat` : ''}{info.license.license.expires ? ` · berlaku sampai ${info.license.license.expires}` : ''}</p>}
           </section>

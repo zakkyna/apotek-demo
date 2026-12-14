@@ -34,13 +34,14 @@ export function bacaCadangan(teks: string) {
   return d as { dibuatAt: number; perangkat: string; browser: string; error: any[]; tabel: Record<string, any[]> };
 }
 
-/** Ganti seluruh data perangkat ini dengan isi cadangan. Semua atau tidak sama sekali. Superadmin dan PIN di perangkat ini dipertahankan. */
+/** Ganti seluruh data perangkat ini dengan isi cadangan. Semua atau tidak sama sekali. Superadmin, PIN, dan nama perangkat ini dipertahankan. */
 export async function pulihkanCadangan(d: ReturnType<typeof bacaCadangan>, actor: Actor) {
   await db.transaction('rw', db.tables, async () => {
-    const sini = await db.users.toArray();
+    const sini = await db.users.toArray(), ini = await db.devices.get(deviceCode());
     for (const n of TABLE_NAMES) { await (db as any)[n].clear(); await (db as any)[n].bulkPut(d.tabel[n] || []); }
     for (const u of await db.users.toArray()) await put('users', { ...u, pin: sini.find((x) => x.id === u.id)?.pin || null });
     for (const u of sini) if (u.isSuper) await put('users', u);
+    if (ini) await put('devices', ini);
     await logActivity(actor, 'Pulihkan cadangan', `Dari perangkat ${d.perangkat}`);
   });
   clientLog('info', 'cadangan dipulihkan', { dari: d.perangkat, dibuatAt: d.dibuatAt });

@@ -69,12 +69,11 @@ function Activate({ status, onDone }: { status: LicenseStatus; onDone: () => voi
 
 function Pair({ error, onDone }: { error?: string; onDone: () => void }) {
   const [key, setKey] = useState('');
-  const [name, setName] = useState('');
   const [err, setErr] = useState(error || '');
   const [busy, setBusy] = useState(false);
   const go = async () => {
     setBusy(true); setErr('');
-    const e = await pair(key, name || 'Perangkat kasir');
+    const e = await pair(key, 'Perangkat baru');
     setBusy(false);
     if (e) setErr(e); else onDone();
   };
@@ -83,7 +82,6 @@ function Pair({ error, onDone }: { error?: string; onDone: () => void }) {
       <h2>Sambungkan perangkat ini</h2>
       <p className="muted small">Minta pemilik apotek membuka Pengaturan → Sinkron dan server di perangkat utama, lalu ketik kode sambung yang tertera di sana.</p>
       <label>Kode sambung<input autoFocus value={key} maxLength={9} placeholder="XXXX-XXXX" onChange={(e) => setKey(e.target.value.toUpperCase())} /></label>
-      <label>Nama perangkat<input value={name} placeholder="mis. HP kasir 2" onChange={(e) => setName(e.target.value)} /></label>
       {err && <p className="err">{err}</p>}
       <div className="row"><button className="primary" disabled={key.replace(/[^A-Z0-9]/g, '').length < 8 || busy} onClick={go}>{busy ? 'Menyambungkan…' : 'Sambungkan'}</button></div>
     </Shell>

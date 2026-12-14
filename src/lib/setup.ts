@@ -3,14 +3,14 @@
  * PIN dibuat sendiri oleh tiap orang saat pertama masuk. Tiap langkah langsung tersimpan;
  * settings.setup berisi langkah yang sedang dikerjakan dan hilang setelah selesai.
  */
-import { db, put, store, uid, now } from '../db';
+import { db, put, store, uid, now, deviceCode } from '../db';
 import { ACCOUNTS, logActivity, tx, type Actor } from './core';
 import { DEFAULT_ROLES } from './perms';
 import { cekPinBaru, cekUsername, namaDari } from './masuk';
 import { cocokTotp, rahasiaBaru } from './totp';
 
 export const FOOTER_AWAL = 'Terima kasih, semoga lekas sembuh';
-/** 1 superadmin, 2 authenticator, 3 apotek, 4 pemilik, 5 karyawan, 6 struk, 7 bagikan username. */
+/** 1 apotek, 2 superadmin, 3 authenticator, 4 pemilik, 5 karyawan, 6 struk, 7 bagikan username. */
 export const JUMLAH_LANGKAH = 7;
 const akunBaru = { pin: null, extraPerms: [], revokedPerms: [], aktif: true };
 
@@ -21,36 +21,41 @@ async function ubahSetup(langkah: number, lain: Record<string, any> = {}) {
 }
 export const keLangkah = (langkah: number) => ubahSetup(langkah);
 
-/** Langkah 1. Membuat superadmin beserta data dasar aplikasi; dipanggil lagi bila kembali dan mengubahnya. */
+/** Langkah 1. Nama apotek beserta data dasar aplikasi. Didahulukan karena nama ini yang muncul di aplikasi authenticator. */
+export async function simpanApotek(a: { namaApotek: string; alamat: string; telepon: string }) {
+  const isi = { namaApotek: a.namaApotek.trim(), alamat: a.alamat.trim(), telepon: a.telepon.trim() };
+  if (!isi.namaApotek) throw new Error('Isi nama apotek');
+  return tx(async () => {
+    if (!(await db.settings.get('main'))) {
+      for (const x of ACCOUNTS) await put('accounts', { id: x.kode, ...x });
+      for (const r of DEFAULT_ROLES) await put('roles', r);
+      await put('settings', { id: 'main', footerStruk: FOOTER_AWAL, lebarKertas: 58, jamKerja: [], mulaiAt: now(), versi: 2, setup: { langkah: 1 } });
+    }
+    return ubahSetup(2, isi);
+  });
+}
+
+/** Langkah 2. Dipanggil lagi bila kembali dan mengubahnya. Yang membuatnya langsung masuk. */
 export async function simpanSuper(a: { username: string; pin: string; ulang: string }) {
   return tx(async () => {
     const lama = await db.users.filter((u) => !!u.isSuper).first();
     const username = await cekUsername(a.username, lama?.id);
     cekPinBaru(a.pin);
     if (a.pin !== a.ulang) throw new Error('PIN yang diulang tidak sama');
-    if (!(await db.settings.get('main'))) {
-      for (const x of ACCOUNTS) await put('accounts', { id: x.kode, ...x });
-      for (const r of DEFAULT_ROLES) await put('roles', r);
-      await put('settings', { id: 'main', namaApotek: '', alamat: '', telepon: '', footerStruk: FOOTER_AWAL, lebarKertas: 58, jamKerja: [], mulaiAt: now(), versi: 2, setup: { langkah: 1 } });
-    }
     const u = await put('users', { ...akunBaru, id: uid(), ...(lama || {}), nama: 'Superadmin', username, pin: a.pin, roles: [], isOwner: true, isSuper: true, totp: lama?.totp || rahasiaBaru(), totpAktif: false });
-    await ubahSetup(2);
+    await ubahSetup(3);
     if (!lama) await logActivity({ id: u.id, nama: u.nama }, 'Tambah akun', `${u.nama} · superadmin`);
+    if (store.get('sessionUser') !== u.id) await logActivity({ id: u.id, nama: u.nama }, 'Masuk', `Perangkat ${deviceCode()}`);
     return u;
   });
 }
 
-/** Langkah 2. Baru aktif setelah satu kode cocok, supaya tidak terkunci di luar. */
+/** Langkah 3. Baru aktif setelah satu kode cocok, supaya tidak terkunci di luar. */
 export async function pasangAuthenticator(kode: string) {
   const u = await db.users.filter((x) => !!x.isSuper).first();
   if (!u || !(await cocokTotp(u.totp, kode))) throw new Error('Kode salah, coba kode yang baru');
   await put('users', { ...u, totpAktif: true });
-  return ubahSetup(3);
-}
-
-export async function simpanApotek(a: { namaApotek: string; alamat: string; telepon: string }) {
-  if (!a.namaApotek.trim()) throw new Error('Isi nama apotek');
-  return ubahSetup(4, { namaApotek: a.namaApotek.trim(), alamat: a.alamat.trim(), telepon: a.telepon.trim() });
+  return ubahSetup(4);
 }
 
 async function simpanAkun(lama: any, usernameBaru: string, isi: any, actor: Actor) {
@@ -84,6 +89,7 @@ export async function hapusKaryawan(id: string, actor: Actor) {
 }
 export const simpanStruk = (struk: { lebarKertas: number; footerStruk: string }) => ubahSetup(7, struk);
 
+/** Selesai berarti superadmin juga keluar dari perangkat ini. */
 export async function selesaiSetup(actor: Actor) {
   return tx(async () => {
     const s: any = await db.settings.get('main');
@@ -91,6 +97,7 @@ export async function selesaiSetup(actor: Actor) {
     const { setup, ...isi } = s;
     await put('settings', isi);
     await logActivity(actor, 'Persiapan apotek selesai', s.namaApotek);
+    await logActivity(actor, 'Keluar', `Perangkat ${deviceCode()}`);
   });
 }
 
@@ -105,7 +112,9 @@ export async function mulaiDariAwal() {
  */
 export async function sesuaikanDemoLama() {
   const s: any = await db.settings.get('main');
-  if (!s || s.versi === 2) return;
+  if (!s) return;
+  // Persiapan yang berhenti sebelum nama apotek diisi (dulu langkah ketiga) diulang dari nama apotek.
+  if (s.versi === 2) { if (s.setup && !s.namaApotek) await keLangkah(1); return; }
   if (!s.mulaiAt) return mulaiDariAwal();
   await tx(async () => {
     for (const u of await db.users.toArray()) await put('users', { ...u, pin: /^\d{6}$/.test(u.pin || '') ? u.pin : null });

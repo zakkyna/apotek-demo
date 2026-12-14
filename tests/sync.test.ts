@@ -18,7 +18,8 @@ async function device(name: string) {
   const engine = await import('../src/sync/engine');
   const core = await import('../src/lib/core');
   const logs = await import('../src/platform/clientLog');
-  return { name, dbm, boot, engine, core, logs, get db() { return dbm.db; } };
+  const perangkat = await import('../src/lib/perangkat');
+  return { name, dbm, boot, engine, core, logs, perangkat, get db() { return dbm.db; } };
 }
 
 async function sellOne(d: Device, productId: string, nama: string) {
@@ -59,6 +60,22 @@ describe('sinkron dua perangkat', () => {
       expect(await d2.db[tbl].count(), tbl).toBe(A.store.all(tbl).length);
     }
     expect(d2.dbm.deviceCode()).not.toBe(d1.dbm.deviceCode());
+  });
+
+  it('kedua perangkat saling terlihat; nama yang diganti dari perangkat lain tidak tertimpa saat perangkatnya dipakai', async () => {
+    await d1.perangkat.daftarPerangkat('chrome-windows'); await d1.engine.syncNow();
+    await d2.engine.syncNow(); await d2.perangkat.daftarPerangkat('chrome-windows');
+    const [c1, c2] = [d1.dbm.deviceCode(), d2.dbm.deviceCode()];
+    const [a, b] = (await d1.db.users.toArray()).map((u: any) => ({ id: u.id, nama: u.nama }));
+    await d1.core.logActivity(a, 'Masuk'); await d2.core.logActivity(b, 'Masuk');
+    await d2.engine.syncNow(); await d1.engine.syncNow();
+    const lihat = async () => (await d1.perangkat.daftarPerangkatAkun(a)).map((d: any) => [d.id, d.nama, d.akun.filter((x: any) => x.sedangMasuk).map((x: any) => x.nama)]);
+    expect(await lihat()).toEqual([[c1, 'chrome1-windows', [a.nama]], [c2, 'chrome2-windows', [b.nama]]]);
+    await d1.perangkat.gantiNamaPerangkat(c2, 'Kasir depan', a);
+    await d2.perangkat.daftarPerangkat('chrome-windows'); await d2.core.logActivity(b, 'Keluar');
+    await d1.engine.syncNow(); await d2.engine.syncNow(); await d1.engine.syncNow();
+    expect((await lihat())[1]).toEqual([c2, 'Kasir depan', []]);
+    expect([(await d2.db.devices.get(c2)).nama, d2.dbm.deviceCode()]).toEqual(['Kasir depan', c2]);
   });
 
   it('keduanya offline menjual dari batch yang sama, setelah online stok di semua tempat cocok', async () => {

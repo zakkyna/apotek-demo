@@ -8,9 +8,10 @@ let dbm: any, sa: any, s: any, m: any, izin: any, brg: any, A: any, W: any;
 beforeAll(async () => {
   dbm = await import('../src/db'); await dbm.initDb('apotek-super-test');
   sa = await import('../src/lib/superadmin'); s = await import('../src/lib/setup'); m = await import('../src/lib/masuk'); izin = await import('../src/lib/izin'); brg = await import('../src/lib/barang');
+  await s.simpanApotek({ namaApotek: 'Apotek Wati', alamat: '', telepon: '' });
   A = await s.simpanSuper({ username: 'superadmin', pin: '482913', ulang: '482913' });
   await s.pasangAuthenticator(await kodeTotp(A.totp));
-  await s.simpanApotek({ namaApotek: 'Apotek Wati', alamat: '', telepon: '' }); W = await s.simpanPemilik('wati', A);
+  W = await s.simpanPemilik('wati', A);
 });
 afterEach(() => vi.useRealTimers());
 
@@ -23,6 +24,7 @@ describe('authenticator', () => {
     expect(await cocokTotp(R, '287082', 59000 + 30000)).toBe(true);
     expect(await cocokTotp(R, '287082', 59000 + 90000)).toBe(false);
     expect(alamatTotp(R, 'a', 'Apotek X')).toBe(`otpauth://totp/Apotek%20X:a?secret=${R}&issuer=Apotek%20X`);
+    expect(alamatTotp(R, 'a', 'Apotek: X & Y')).toBe(`otpauth://totp/Apotek%20%20X%20%26%20Y:a?secret=${R}&issuer=Apotek%20%20X%20%26%20Y`);
   });
 });
 

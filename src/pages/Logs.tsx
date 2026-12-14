@@ -54,6 +54,7 @@ export function Activity() {
   const preUser = page?.split('/')[1] || '';
   const all = useLiveQuery(() => db.activityLogs.orderBy('createdAt').reverse().toArray(), []) || [];
   const users = useLiveQuery(() => db.users.toArray(), []) || [];
+  const perangkat = useLiveQuery(() => db.devices.toArray(), []) || [];
   const [tab, setTab] = useState(preUser ? 'semua' : 'akun');
   const [u, setU] = useState(preUser);
   const [aksi, setAksi] = useState('');
@@ -91,7 +92,7 @@ export function Activity() {
         {who && <p>{who.nama} <button className="link" onClick={() => setU('')}>Tampilkan semua akun</button></p>}
         {!rows.length ? <Empty title="Tidak ada aktivitas" /> : <div className="scroll"><table className="log-tbl">
           <thead><tr><th className="nl">Waktu</th><th className="nl">Akun</th><th className="ti">Aktivitas</th><th className="nl">Keterangan</th><th>Perangkat</th></tr></thead>
-          <tbody>{rows.slice(0, 300).map((a) => <tr key={a.id}><td>{jam(a.createdAt)}</td><td>{a.userNama}{a.disetujuiNama ? <div className="muted small">disetujui {a.disetujuiNama}</div> : null}</td><td>{aksiTeks(a.aksi)}</td><td className="small">{a.detail}<ChangeList list={a.perubahan} /></td><td className="muted small">{a.deviceId || '–'}</td></tr>)}</tbody>
+          <tbody>{rows.slice(0, 300).map((a) => <tr key={a.id}><td>{jam(a.createdAt)}</td><td>{a.userNama}{a.disetujuiNama ? <div className="muted small">disetujui {a.disetujuiNama}</div> : null}</td><td>{aksiTeks(a.aksi)}</td><td className="small">{a.detail}<ChangeList list={a.perubahan} /></td><td className="muted small">{[perangkat.find((d) => d.id === a.deviceId)?.nama, a.deviceId].filter(Boolean).join(', ') || '–'}</td></tr>)}</tbody>
         </table></div>}
         {rows.length > 300 && <p className="muted small">Menampilkan 300 terbaru.</p>}
       </>}

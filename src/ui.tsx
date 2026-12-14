@@ -223,6 +223,7 @@ const ICONS: Record<string, string> = {
   kiri: 'M14.5 6l-6 6 6 6',
   kanan: 'M9.5 6l6 6-6 6',
   bawah: 'M6 9.5l6 6 6-6',
+  perangkat: 'M13 14H3V5h16v3.5M6 18h7M9.5 14v4M16 11h5v9h-5z',
   awas: 'M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
 };
 export function Icon({ name, size = 22 }: { name: string; size?: number }) {

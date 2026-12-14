@@ -9,8 +9,8 @@ import Dexie, { type Table } from 'dexie';
 export type Meta = { id: string; createdAt: number; updatedAt: number; deviceId: string; syncStatus: 'local' | 'synced' };
 export type Rec = Meta & Record<string, any>;
 
-export { TABLES, TABLES_V2, TABLES_V3, TABLES_V4, TABLES_V5, TABLES_V6, TABLE_NAMES } from '../shared/schema.mjs';
-import { TABLES, TABLES_V2, TABLES_V3, TABLES_V4, TABLES_V5, TABLES_V6 } from '../shared/schema.mjs';
+export { TABLES, TABLES_V2, TABLES_V3, TABLES_V4, TABLES_V5, TABLES_V6, TABLES_V7, TABLE_NAMES } from '../shared/schema.mjs';
+import { TABLES, TABLES_V2, TABLES_V3, TABLES_V4, TABLES_V5, TABLES_V6, TABLES_V7 } from '../shared/schema.mjs';
 
 export class ApotekDB extends Dexie {
   users!: Table<Rec, string>;
@@ -43,6 +43,7 @@ export class ApotekDB extends Dexie {
   purchaseOrders!: Table<Rec, string>;
   requests!: Table<Rec, string>;
   cashMoves!: Table<Rec, string>;
+  devices!: Table<Rec, string>;
 
   constructor(name = 'apotek-pos-demo', opts?: any) {
     super(name, opts);
@@ -52,6 +53,7 @@ export class ApotekDB extends Dexie {
     this.version(4).stores(TABLES_V4);
     this.version(5).stores(TABLES_V5);
     this.version(6).stores(TABLES_V6);
+    this.version(7).stores(TABLES_V7);
   }
 }
 
@@ -93,7 +95,7 @@ export function uid() {
   return 'x' + Math.random().toString(36).slice(2) + Date.now().toString(36);
 }
 
-/** Kode perangkat 3 huruf, dipakai di nomor struk supaya unik walau offline. */
+/** Kode perangkat 3 huruf, dipakai di nomor struk supaya unik walau offline. Tidak pernah berubah; yang bisa diganti adalah namanya (lib/perangkat.ts). */
 export function deviceCode(): string {
   let c = store.get('deviceCode');
   if (!c) {

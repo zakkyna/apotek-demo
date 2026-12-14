@@ -16,27 +16,32 @@ beforeAll(async () => {
 });
 
 describe('persiapan apotek', () => {
-  it('superadmin: username, PIN 6 angka yang tidak mudah ditebak, lalu data dasar tanpa barang contoh', async () => {
+  it('nama apotek lebih dulu, beserta data dasar tanpa barang contoh', async () => {
+    await expect(s.simpanApotek({ namaApotek: ' ', alamat: '', telepon: '' })).rejects.toThrow('nama apotek');
+    expect(await set()).toBeUndefined();
+    await s.simpanApotek({ namaApotek: 'Apotek', alamat: '', telepon: '' });
+    await s.simpanApotek({ namaApotek: ' Apotek Wati ', alamat: 'Jl. Melati 3', telepon: '' });
+    expect([(await set()).namaApotek, (await set()).setup.langkah, await dbm.db.roles.count() > 0]).toEqual(['Apotek Wati', 2, true]);
+    for (const t of ['products', 'suppliers', 'members', 'sales', 'cashMoves']) expect(await dbm.db[t].count()).toBe(0);
+  });
+  it('superadmin: username dan PIN 6 angka yang tidak mudah ditebak', async () => {
     await expect(s.simpanSuper({ username: 'a b', pin: '482913', ulang: '482913' })).rejects.toThrow('Username');
     await expect(s.simpanSuper({ username: 'superadmin', pin: '4829', ulang: '4829' })).rejects.toThrow('6 angka');
     for (const p of ['111111', '123456', '654321']) await expect(s.simpanSuper({ username: 'superadmin', pin: p, ulang: p })).rejects.toThrow('mudah ditebak');
     await expect(s.simpanSuper({ username: 'superadmin', pin: '482913', ulang: '482914' })).rejects.toThrow('tidak sama');
-    expect(await dbm.db.users.count()).toBe(0); expect(await set()).toBeUndefined();
+    expect(await dbm.db.users.count()).toBe(0);
     SA = await s.simpanSuper({ username: 'superadmin', pin: '482913', ulang: '482913' });
     const lagi = await s.simpanSuper({ username: 'teknisi', pin: '739104', ulang: '739104' });
     expect([lagi.id, lagi.totp]).toEqual([SA.id, SA.totp]);
     expect(await dbm.db.users.count()).toBe(1);
-    for (const t of ['products', 'suppliers', 'members', 'sales', 'cashMoves']) expect(await dbm.db[t].count()).toBe(0);
   });
   it('authenticator baru aktif setelah satu kode cocok', async () => {
     await expect(s.pasangAuthenticator('000000')).rejects.toThrow('Kode salah');
     expect((await dbm.db.users.get(SA.id)).totpAktif).toBe(false);
     await s.pasangAuthenticator(await kodeTotp(SA.totp));
-    expect((await set()).setup.langkah).toBe(3);
+    expect((await set()).setup.langkah).toBe(4);
   });
   it('pemilik dan karyawan hanya dibuatkan username, tanpa PIN, dengan izin sesuai tugasnya', async () => {
-    await expect(s.simpanApotek({ namaApotek: '', alamat: '', telepon: '' })).rejects.toThrow('nama apotek');
-    await s.simpanApotek({ namaApotek: 'Apotek Wati', alamat: 'Jl. Melati 3', telepon: '' });
     await expect(s.simpanPemilik('teknisi', SA)).rejects.toThrow('sudah dipakai');
     await s.simpanPemilik('wati', SA);
     const w = await s.simpanPemilik('bu.wati', SA);
@@ -73,6 +78,12 @@ describe('persiapan apotek', () => {
     expect([await dbm.db.sales.count(), await dbm.db.products.count()]).toEqual([1, 1]);
     const baru = await s.simpanSuper({ username: 'superadmin', pin: '482913', ulang: '482913' });
     expect([baru.isSuper, (await set()).namaApotek]).toEqual([true, 'Apotek Wati']);
+  });
+  it('persiapan urutan lama yang belum punya nama apotek kembali ke langkah pertama; yang sudah punya dilanjutkan', async () => {
+    const k = await set();
+    await dbm.db.settings.put({ ...k, setup: { langkah: 4 } }); await s.sesuaikanDemoLama(); expect((await set()).setup.langkah).toBe(4);
+    await dbm.db.settings.put({ ...k, namaApotek: '', setup: { langkah: 2 } }); await s.sesuaikanDemoLama(); expect((await set()).setup.langkah).toBe(1);
+    await dbm.db.settings.put(k);
   });
   it('data contoh versi lama dibuang', async () => {
     const { versi, mulaiAt, ...lama } = await set(); await dbm.db.settings.put({ ...lama, seedVersion: 7 });

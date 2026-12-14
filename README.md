@@ -28,18 +28,21 @@ npm run desktop:dev    # buka aplikasi desktop dari kode
 npm run desktop:dist   # buat installer untuk sistem operasi mesin ini (release/)
 ```
 
-Demo mulai dari data kosong. Superadmin (pengembang) menyiapkan apoteknya di layar pertama (`src/pages/Setup.tsx`): PIN sendiri,
-authenticator, nama apotek, lalu username pemilik dan karyawan. Mereka membuat PIN 6 angka sendiri saat pertama masuk.
+Demo mulai dari data kosong. Superadmin (pengembang) menyiapkan apoteknya di layar pertama (`src/pages/Setup.tsx`): nama apotek,
+PIN sendiri, authenticator, lalu username pemilik dan karyawan. Mereka membuat PIN 6 angka sendiri saat pertama masuk.
 
 Semua masuk dengan username + PIN; superadmin ditambah kode authenticator. Superadmin bisa semua yang pemilik bisa, ditambah halaman
 Perawatan dan reset PIN pemilik. Kalau terkunci di demo: "Reset data" di layar masuk (menghapus semua data di perangkat itu).
+
+Tiap perangkat punya kode (dipakai di nomor struk, tetap) dan nama (otomatis, mis. `chrome1-windows`, bisa diganti). Pemilik dan
+superadmin melihat semua perangkat dan akun yang masuk di halaman Perangkat. Di demo hanya perangkat itu sendiri yang terlihat.
 
 Butuh Node 22.13 ke atas (Node 24 disarankan; server memakai `node:sqlite` bawaan Node).
 
 ## Struktur
 
 ```
-shared/schema.mjs     skema 27 tabel, dipakai tampilan (Dexie) dan server
+shared/schema.mjs     skema 31 tabel, dipakai tampilan (Dexie) dan server
 src/                  tampilan React (sama untuk semua mode)
   platform/           satu-satunya tempat kode bertanya "jalan di mana": alamat server, jembatan desktop, log error
   sync/               mesin sinkron (push/pull) dan langkah awal: cek server, lisensi, sambung perangkat

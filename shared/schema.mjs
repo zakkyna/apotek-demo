@@ -47,4 +47,7 @@ export const TABLES_V5 = { ...TABLES_V4, requests: 'id, status, dariId, createdA
 /** Versi 6: gerak uang laci (isi, tambah, ambil, hitung, minta hitung). */
 export const TABLES_V6 = { ...TABLES_V5, cashMoves: 'id, jenis, createdAt, syncStatus' };
 
-export const TABLE_NAMES = Object.keys(TABLES_V6);
+/** Versi 7: perangkat yang memakai aplikasi (id = kode di nomor struk). */
+export const TABLES_V7 = { ...TABLES_V6, devices: 'id, syncStatus' };
+
+export const TABLE_NAMES = Object.keys(TABLES_V7);

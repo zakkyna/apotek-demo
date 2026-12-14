@@ -20,6 +20,7 @@ import { Reports } from './pages/Reports';
 import { Beranda } from './pages/Home';
 import { Changes, Activity } from './pages/Logs';
 import { Users } from './pages/Users';
+import { Perangkat } from './pages/Perangkat';
 import { Settings } from './pages/Settings';
 import { Watch } from './pages/Watch';
 import { Laci } from './pages/Laci';
@@ -27,6 +28,9 @@ import { Absen } from './pages/Absen';
 import { selesaiKerja, tutupLewatJam } from './lib/absen';
 import { Lapor } from './pages/Lapor';
 import { SyncChip } from './pages/SyncPanel';
+import { daftarPerangkat } from './lib/perangkat';
+import { syncNow } from './sync/engine';
+import { clientLog } from './platform/clientLog';
 import { APP_MODE } from './platform/host';
 
 type Page = { key: string; label: string; short: string; icon: string; group: string; ok: (c: (p: string) => boolean, u: any) => boolean; C: React.FC };
@@ -45,6 +49,7 @@ const PAGES: Page[] = [
   { key: 'member', label: 'Pelanggan & diskon', short: 'Pelanggan', icon: 'tag', group: 'Uang', ok: (c) => c('member.manage') || c('promo.manage'), C: Members },
   { key: 'absen', label: 'Absensi', short: 'Absensi', icon: 'jam', group: 'Toko', ok: (c) => c('user.manage'), C: Absen },
   { key: 'akun', label: 'Karyawan & izin', short: 'Karyawan', icon: 'kunci', group: 'Toko', ok: (c) => c('user.manage'), C: Users },
+  { key: 'perangkat', label: 'Perangkat', short: 'Perangkat', icon: 'perangkat', group: 'Toko', ok: (_c, u) => !!u?.isOwner, C: Perangkat },
   { key: 'perubahan', label: 'Perubahan harga & data', short: 'Perubahan', icon: 'riwayat', group: 'Toko', ok: (c) => c('log.view'), C: Changes },
   { key: 'log', label: 'Aktivitas karyawan', short: 'Aktivitas', icon: 'catatan', group: 'Toko', ok: (c) => c('log.view'), C: Activity },
   { key: 'pengaturan', label: 'Pengaturan', short: 'Atur', icon: 'atur', group: 'Toko', ok: (_c, u) => !!u?.isOwner, C: Settings },
@@ -124,6 +129,12 @@ export default function App() {
     store.del('sessionUser'); setUserId(null);
   }, [user]);
 
+  // Perangkat terdaftar sendiri begitu apoteknya ada. Di aplikasi terpasang, daftar dari server ditarik dulu supaya nomornya tidak kembar.
+  useEffect(() => {
+    if (!settings.id) return;
+    (APP_MODE === 'app' ? syncNow() : Promise.resolve()).then(() => daftarPerangkat()).catch((e) => clientLog('error', 'gagal mendaftarkan perangkat', e));
+  }, [settings.id]);
+
   // Yang lupa menekan Selesai kerja ditutup sendiri begitu jam kerjanya habis.
   useEffect(() => {
     if (!settings.id) return;
@@ -137,7 +148,7 @@ export default function App() {
   // Data masih kosong: superadmin menyiapkan apoteknya dulu. Sebelum authenticator terpasang belum ada yang bisa masuk. Aplikasi terpasang mendapat datanya dari server induk.
   if (APP_MODE === 'demo') {
     if (set0 === undefined || (userId && user === undefined)) return null;
-    if (!set0 || set0.setup?.langkah <= 2 || (set0.setup && user?.isSuper)) return <Setup settings={set0} onMasuk={setUserId} onSelesai={() => { store.del('sessionUser'); setUserId(null); go(''); }} />;
+    if (!set0 || set0.setup?.langkah <= 3 || (set0.setup && user?.isSuper)) return <Setup settings={set0} onMasuk={setUserId} onSelesai={() => { store.del('sessionUser'); setUserId(null); go(''); }} />;
   }
   if (!userId || user === null) return <Login onLogin={(id) => { store.set('sessionUser', id); setUserId(id); }} online={online} />;
   if (user === undefined) return <p className="pad">Sebentar…</p>;

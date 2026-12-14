@@ -267,6 +267,7 @@ section.card { margin: 12px 0; }
 .su-struk { display: flex; justify-content: center; color-scheme: light; } .su-struk .receipt { margin: 0; border: 0; filter: drop-shadow(0 8px 16px rgb(0 0 0 / .35)); }
 .tek-b { display: flex; padding: 4px clamp(4px, 4vw, 64px); } .tek-b button { color: var(--muted); font-weight: 400; }
 .rw-h h3 { flex: 1 0 auto; margin: 0; }
+.pk-a { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; } .pk-a li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
 .rw-l { list-style: none; margin: 12px 0 0; padding: 0; } .rw-l li { padding: 8px 0; border-top: 1px solid var(--line); } .rw-l code, .rw-l pre { display: block; font: 400 .8125rem/1.45 "Source Code Pro", monospace; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--muted); margin: 4px 0 0; }
 .rw-l summary { display: flex; align-items: flex-start; gap: 12px; min-height: var(--tap); cursor: pointer; list-style: none; } .rw-l summary > span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; } .rw-l summary small { display: block; }
 .rw-d { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 16px; margin: 0; } .rw-d dt { color: var(--muted); } .rw-d dd { margin: 0; overflow-wrap: anywhere; }
@@ -653,6 +654,7 @@ section.card { margin: 12px 0; }
   table.cards td { display: block; order: 4; padding: 0; border: 0; font-size: .9375rem; text-align: left; white-space: normal; min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
   table.cards td::before { content: attr(data-label) " "; color: var(--muted); } table.cards :is(td.ti, td.mv, td.nl, td[data-label=""])::before { display: none; }
   table.cards td.ti { order: 1; flex: 1 1 0; min-width: 40%; font-weight: 600; font-size: 1.0625rem; line-height: 1.3; } table.cards td.mv { order: 2; flex: 0 1 auto; margin-left: auto; text-align: right; font-weight: 600; font-size: 1.0625rem; }
+  table.cards td.nl.pk-t { flex: 1 1 100%; color: var(--ink); margin-bottom: 4px; }
   table.cards td .in-s { display: inline; margin-left: 10px; font-size: inherit; } table.cards td.nl { color: var(--muted); } table.cards td.hm, table.cards td:empty { display: none; }
   table.cards td .badge { margin-left: 0; } table.cards td[data-label=""]:not(.ti) { margin-left: auto; }
   /* Baris dengan satu tujuan: seluruh baris bisa ditekan */

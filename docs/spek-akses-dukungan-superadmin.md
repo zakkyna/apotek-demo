@@ -55,9 +55,9 @@ Semua orang masuk dengan **username + PIN 6 angka**. Layar masuk tidak menampilk
 ## Persiapan awal
 
 Dilakukan superadmin, bukan pemilik:
-1. Superadmin membuat username dan PIN-nya.
-2. Scan QR dengan aplikasi authenticator, lalu ketik satu kode untuk memastikan berhasil.
-3. Nama apotek.
+1. Nama apotek. Didahulukan karena nama ini yang muncul di aplikasi authenticator, supaya superadmin yang memegang banyak apotek tidak tertukar.
+2. Superadmin membuat username dan PIN-nya.
+3. Scan QR dengan aplikasi authenticator, lalu ketik satu kode untuk memastikan berhasil.
 4. Username pemilik.
 5. Username karyawan dan tugasnya.
 6. Bentuk struk.
@@ -73,6 +73,13 @@ Superadmin tidak membuat PIN orang lain. Pemilik dan karyawan membuat PIN sendir
 - PIN pemilik yang lupa direset oleh superadmin. Pemilik lalu membuat PIN baru saat masuk berikutnya.
 - **TBD**: cara memastikan yang meminta reset memang pemiliknya. Usulan: telepon nomor yang tercatat di kontrak sebelum mereset.
 - Semuanya tercatat di Aktivitas, tanpa angka PIN-nya.
+
+## Perangkat
+
+- Tiap perangkat punya **kode** dan **nama**. Kode 3 huruf dipakai di nomor struk dan tidak bisa diubah.
+- Nama dibuat otomatis dari browser dan sistemnya: `chrome1-macos`, `chrome2-windows`, `mozilla1-windows`. Di HP: `browser1-android`, atau `webapp1-android` bila dipasang di layar utama. Nama bisa diganti.
+- Pemilik dan superadmin melihat semua perangkat, akun yang sedang dan pernah masuk di sana, dan kapan terakhir dipakai. Karyawan tidak.
+- Ganti nama tercatat di Aktivitas.
 
 ## Desktop dan mini server
 
@@ -94,6 +101,7 @@ Disebutkan bahwa: pengembang punya akses dukungan; untuk apa saja; data apa yang
 | Sesi superadmin | sampai keluar | berakhir setelah 30 menit |
 | Error | dilihat di perangkat itu | terkumpul di satu tempat |
 | Data penjualan dan cadangan | langsung terbuka | perlu izin pemilik |
+| Daftar perangkat | hanya perangkat itu sendiri, karena datanya ada di browser | semua perangkat apotek |
 | Dari jauh | tidak bisa; klien mengirim file data | bisa, selama ada koneksi |
 
 Pemeriksaan di browser cukup untuk demo berisi data percobaan, tetapi tidak cukup untuk data apotek sungguhan.

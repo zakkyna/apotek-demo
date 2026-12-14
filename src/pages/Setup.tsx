@@ -1,13 +1,13 @@
 import React, { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, store, deviceCode } from '../db';
+import { db, store } from '../db';
 import { DEFAULT_ROLES } from '../lib/perms';
 import { FOOTER_AWAL, JUMLAH_LANGKAH, hapusKaryawan, keLangkah, mulaiDariAwal, pasangAuthenticator, selesaiSetup, simpanApotek, simpanKaryawan, simpanPemilik, simpanStruk, simpanSuper } from '../lib/setup';
 import { alamatTotp } from '../lib/totp';
 import { Confirm, useMobile } from '../ui';
 import { ReceiptView, qrSvg } from './Receipt';
 
-const TANYA = ['Buat akun superadmin', 'Pasang authenticator', 'Apa nama apoteknya?', 'Siapa pemiliknya?', 'Siapa karyawannya?', 'Seperti ini struknya', 'Bagikan username ini'];
+const TANYA = ['Apa nama apoteknya?', 'Buat akun superadmin', 'Pasang authenticator', 'Siapa pemiliknya?', 'Siapa karyawannya?', 'Seperti ini struknya', 'Bagikan username ini'];
 const TUGAS: Record<string, string> = { kasir: 'Jualan saja', apoteker: 'Jualan, barang, dan stok' };
 const KOSONG = { id: '', username: '', peran: 'kasir' };
 /** Jualan pura-pura, hanya untuk melihat bentuk struk. Tidak disimpan. */
@@ -55,41 +55,41 @@ function Langkah({ n, s, users, onMasuk, onSelesai }: { n: number; s: any; users
   };
   const diisi = n === 5 && !!k.username.trim();
   const lanjut = () => jalan(async () => {
-    if (n === 1) { const u = await simpanSuper(akun); store.set('sessionUser', u.id); onMasuk(u.id); }
-    if (n === 2) { try { await pasangAuthenticator(kode); } catch (e) { setKode(''); throw e; } }
-    if (n === 3) await simpanApotek(apotek);
+    if (n === 1) await simpanApotek(apotek);
+    if (n === 2) { const u = await simpanSuper(akun); store.set('sessionUser', u.id); onMasuk(u.id); }
+    if (n === 3) { try { await pasangAuthenticator(kode); } catch (e) { setKode(''); throw e; } }
     if (n === 4) await simpanPemilik(own, aktor);
     if (n === 5) { if (diisi) { await simpanKaryawan({ ...k, id: k.id || null }, aktor); setK(KOSONG); } else await keLangkah(6); }
     if (n === 6) await simpanStruk(struk);
     if (n === 7) { await selesaiSetup(aktor); onSelesai(); }
   });
   const peranNama = (u: any) => (u.isOwner ? 'Pemilik' : DEFAULT_ROLES.find((r) => r.kode === u.roles?.[0])?.nama || '');
-  const alamat = sa?.totp ? alamatTotp(sa.totp, sa.username, `Apotek ${deviceCode()}`) : '';
+  const alamat = sa?.totp ? alamatTotp(sa.totp, sa.username, s.namaApotek) : '';
 
   return (
     <div className="login setup-l">
       <header className="sign">
         <div className="sign-t"><span>Langkah {n} dari {JUMLAH_LANGKAH}</span><span className="su-dots" aria-hidden="true">{TANYA.map((_, i) => <i key={i} className={i < n ? 'on' : ''} />)}</span></div>
-        <h1>{(n === 3 ? apotek.namaApotek.trim() : s.namaApotek) || 'Apotek baru'}</h1>
+        <h1>{(n === 1 ? apotek.namaApotek.trim() : s.namaApotek) || 'Apotek baru'}</h1>
         <h2>{TANYA[n - 1]}</h2>
       </header>
       <div className="su-b">
         <form className="etiket su-f" onSubmit={(e) => { e.preventDefault(); lanjut(); }}>
           {n === 1 && <>
+            <label>Nama apotek<input autoFocus value={apotek.namaApotek} autoComplete="off" onChange={(e) => setApotek({ ...apotek, namaApotek: e.target.value })} /></label>
+            <label>Alamat<input value={apotek.alamat} autoComplete="off" placeholder="boleh kosong" onChange={(e) => setApotek({ ...apotek, alamat: e.target.value })} /></label>
+            <label>Telepon<input type="tel" value={apotek.telepon} autoComplete="off" placeholder="boleh kosong" onChange={(e) => setApotek({ ...apotek, telepon: e.target.value })} /></label>
+          </>}
+          {n === 2 && <>
             <Username fokus value={akun.username} onChange={(username) => setAkun({ ...akun, username })} />
             <div className="su-2p"><Pin label="PIN 6 angka" value={akun.pin} onChange={(pin) => setAkun({ ...akun, pin })} /><Pin label="Ulangi PIN" value={akun.ulang} onChange={(ulang) => setAkun({ ...akun, ulang })} /></div>
           </>}
-          {n === 2 && alamat && <>
+          {n === 3 && alamat && <>
             <p className="su-h">Scan dengan Google Authenticator atau sejenisnya.</p>
             <div className="su-qr" role="img" aria-label="QR authenticator" dangerouslySetInnerHTML={{ __html: qrSvg(alamat) }} />
             {hp && <a className="btn su-app" href={alamat}>Pasang di HP ini</a>}
             <details className="su-man"><summary>Tidak bisa scan?</summary><p>Ketik kunci ini di aplikasinya:</p><code>{sa.totp.replace(/(.{4})/g, '$1 ').trim()}</code></details>
             <label>6 angka yang muncul di aplikasi<input className="su-pin" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={kode} onChange={(e) => setKode(e.target.value.replace(/\D/g, '').slice(0, 6))} /></label>
-          </>}
-          {n === 3 && <>
-            <label>Nama apotek<input autoFocus value={apotek.namaApotek} autoComplete="off" onChange={(e) => setApotek({ ...apotek, namaApotek: e.target.value })} /></label>
-            <label>Alamat<input value={apotek.alamat} autoComplete="off" placeholder="boleh kosong" onChange={(e) => setApotek({ ...apotek, alamat: e.target.value })} /></label>
-            <label>Telepon<input type="tel" value={apotek.telepon} autoComplete="off" placeholder="boleh kosong" onChange={(e) => setApotek({ ...apotek, telepon: e.target.value })} /></label>
           </>}
           {n === 4 && <Username fokus label="Username pemilik" value={own} onChange={setOwn} />}
           {n === 5 && <>
@@ -107,7 +107,8 @@ function Langkah({ n, s, users, onMasuk, onSelesai }: { n: number; s: any; users
           {err && <p className="err" role="alert">{err}</p>}
           <button className="primary su-ok" disabled={busy}>{n === 7 ? 'Selesai' : n !== 5 ? 'Lanjut' : diisi ? (k.id ? 'Simpan perubahan' : 'Tambah karyawan') : karyawan.length ? 'Sudah semua, lanjut' : 'Belum ada karyawan'}</button>
           <div className="su-k">
-            {(n === 2 || n > 3) && !diisi && <button type="button" className="ghost" onClick={() => jalan(() => keLangkah(n - 1))}>Kembali</button>}
+            {/* Setelah authenticator aktif tidak bisa mundur ke sana lagi: langkah itu terbuka tanpa masuk. */}
+            {n !== 1 && n !== 4 && !diisi && <button type="button" className="ghost" onClick={() => jalan(() => keLangkah(n - 1))}>Kembali</button>}
             {diisi && <button type="button" className="ghost" onClick={() => { setK(KOSONG); setErr(''); }}>Batal</button>}
             {k.id && <button type="button" className="ghost danger-t" onClick={() => jalan(async () => { await hapusKaryawan(k.id, aktor); setK(KOSONG); })}>Hapus</button>}
           </div>
