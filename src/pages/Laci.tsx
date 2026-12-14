@@ -134,7 +134,7 @@ export function Laci() {
           <tbody>{rows.map((m) => <tr key={m.id} className={m.diulang ? 'void' : ''}>
             <td>{jam(m.createdAt)}</td>
             <td><b>{m.jenis === 'hitung' && m.tujuan === 'tutup' ? 'Akhiri kerja' : NAMA_GERAK[m.jenis]}</b>{m.biaya && <> <Badge tone="blue">Biaya toko</Badge></>}{m.diulang && <> <Badge>Dihitung ulang</Badge></>}</td>
-            <td>{m.catatan}{m.jenis === 'hitung' && angka && m.kasir?.length > 0 && <span className="muted">Jualan tunai: {m.kasir.join(', ')}</span>}</td>
+            <td>{m.catatan}{m.jenis === 'hitung' && angka && m.kasir?.length > 0 && <span className="muted">Pemegang laci: {m.kasir.join(', ')}</span>}</td>
             <td>{m.userNama}{m.disetujuiNama && <small className="muted">, disetujui {m.disetujuiNama}</small>}</td>
             <td>{m.jenis === 'hitung' && !m.diulang ? <Hasil n={m.selisih} /> : null}</td>
             <td className="nw">{m.jenis === 'ambil' ? '−' : m.jenis === 'tambah' ? '+' : ''}{rp(m.jumlah)}</td>

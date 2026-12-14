@@ -91,6 +91,19 @@ describe('uang laci', () => {
     expect((await dbm.db.cashMoves.get(x.id)).diulang).toBe(true);
     expect(await masalah()).toEqual([]);
   });
+  it('laci bersama: yang pulang duluan tidak menghitung; selisih atas nama semua pemegang sejak hitungan terakhir', async () => {
+    for (const s of await dbm.db.shifts.where('status').equals('buka').toArray()) await absen.selesaiKerja(s.kasirId);
+    const ANDI = { id: 'u-andi', nama: 'Andi' }; await jeda();
+    await laci.hitungLaci(await laci.saldoLaci(), 'mendadak', SARI); await jeda();
+    await absen.mulaiKerja(SARI); await absen.mulaiKerja(ANDI); await jeda();
+    expect([await laci.rekanDiLaci('u-sari'), await laci.rekanDiLaci('u-andi')]).toEqual([['Andi'], ['Sari']]);
+    await absen.selesaiKerja('u-sari'); await jeda();
+    expect(await laci.rekanDiLaci('u-andi')).toEqual([]);
+    const a = await laci.saldoLaci(), m = await laci.hitungLaci(a - 2000, 'tutup', ANDI);
+    expect([[...m.kasir].sort(), m.selisih, await laci.saldoLaci()]).toEqual([['Andi', 'Sari'], -2000, a - 2000]); await jeda();
+    await absen.selesaiKerja('u-andi'); await jeda(); await laci.hitungLaci(a, 'mendadak', RINA); await jeda();
+    expect((await laci.hitungLaci(a, 'mendadak', RINA)).kasir).toEqual([]);
+  });
   it('hitung mendadak muncul sampai ada yang menghitung', async () => {
     await expect(laci.mintaHitung(SARI)).rejects.toThrow('pemilik');
     await laci.mintaHitung(RINA); await laci.mintaHitung(RINA);

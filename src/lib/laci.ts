@@ -74,6 +74,17 @@ export async function tandaiBiaya(id: string, biaya: boolean, actor: Actor) {
   });
 }
 
+/** Karyawan yang boleh melayani pembeli. Lacinya satu, jadi merekalah yang memegangnya bersama. */
+async function pemegang() {
+  const roles = await db.roles.toArray();
+  return new Set((await db.users.toArray()).filter((u) => !u.isOwner && effectivePerms(u, roles).has('sale.create')).map((u) => u.id));
+}
+/** Nama rekan yang masih bekerja di laci ini. Selama masih ada, yang pulang duluan tidak perlu menghitung. */
+export async function rekanDiLaci(userId: string): Promise<string[]> {
+  const boleh = await pemegang();
+  return [...new Set((await db.shifts.where('status').equals('buka').toArray()).filter((s) => s.kasirId !== userId && boleh.has(s.kasirId)).map((s) => s.kasirNama as string))];
+}
+
 const terakhir = async () => (await db.cashMoves.toArray()).filter((m) => (m.jenis === 'hitung' && !m.diulang) || m.jenis === 'isi').sort((a, b) => b.createdAt - a.createdAt)[0] || null;
 
 /**
@@ -95,7 +106,12 @@ export async function hitungLaci(jumlah: number, tujuan: 'tutup' | 'mendadak', a
     const seharusnya = await saldoLaci();
     const selisih = jumlah - seharusnya;
     const sejak = lama ? lama.sejak : akhir?.createdAt ?? 0;
-    const kasir = [...new Set((await db.sales.where('createdAt').above(sejak).toArray()).filter((s) => s.createdAt <= now() && s.metodeBayar === 'tunai').map((s) => s.kasirNama))];
+    // Selisih ditanggung satu giliran: semua yang jualan tunai atau bekerja di laci ini sejak hitungan terakhir.
+    const boleh = await pemegang();
+    const kasir = [...new Set([
+      ...(await db.sales.where('createdAt').above(sejak).toArray()).filter((s) => s.createdAt <= now() && s.metodeBayar === 'tunai'),
+      ...(await db.shifts.toArray()).filter((s) => boleh.has(s.kasirId) && s.mulaiAt <= now() && (s.status === 'buka' || s.tutupAt > sejak)),
+    ].map((s) => s.kasirNama))];
     const m = await put('cashMoves', { id: uid(), jenis: 'hitung', tujuan, jumlah, seharusnya, selisih, sejak, kasir, ulangDari: lama?.id || null, userId: actor.id, userNama: actor.nama });
     if (selisih) await selisihJurnal(m.id, selisih, 'Selisih uang laci');
     for (const r of await db.cashMoves.where('jenis').equals('minta').toArray()) if (r.status === 'menunggu') await put('cashMoves', { ...r, status: 'selesai', hitungId: m.id });

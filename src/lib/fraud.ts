@@ -157,7 +157,7 @@ export function watchRows(from: number, to: number, d: { sales: any[]; logs: any
       }).length;
     }
     const nama = mine[0]?.kasirNama || d.users.find((u) => u.id === kid)?.nama || kid;
-    // Lacinya dipakai bersama: yang dihitung adalah hitungan laci yang memuat jualan tunai kasir ini.
+    // Lacinya dipakai bersama: yang dihitung adalah hitungan laci selama kasir ini ikut memegangnya.
     const ht = d.hitung.filter((x) => x.kasir?.includes(nama) && inR(x.createdAt));
     const rep = d.reports.filter((r) => r.kasirId === kid && inR(r.createdAt));
     return {

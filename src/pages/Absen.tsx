@@ -6,6 +6,7 @@ import { tgl } from '../lib/fmt';
 import { rentang, batas } from '../lib/rentang';
 import { mulaiKerja, durasi } from '../lib/absen';
 import { HitungLaci, useLaci } from './Laci';
+import { rekanDiLaci } from '../lib/laci';
 
 const pukul = (t: number) => new Date(t).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
 
@@ -27,16 +28,19 @@ export function JamKerja({ mulai, onAkhiri }: { mulai: number; onAkhiri: () => v
   return <div className="jam-k"><span>{durasi(Date.now() - mulai)}<small>Mulai {pukul(mulai)}</small></span><button onClick={onAkhiri}>Akhiri kerja</button></div>;
 }
 
-/** Yang melayani pembeli menghitung uang laci dulu. Yang lain cukup memastikan. Setelah itu langsung keluar. */
+/** Laci dihitung sekali, oleh pemegangnya yang terakhir pulang. Yang lain cukup memastikan. Setelah itu langsung keluar. */
 export function AkhiriKerja({ mulai, onClose, onSelesai }: { mulai: number; onClose: () => void; onSelesai: () => void }) {
-  const { can } = useApp();
+  const { user, can } = useApp();
   const laci = useLaci();
+  const [rekan, setRekan] = useState<string[] | null>(null); // dibaca sekali, supaya layarnya tidak berganti di tengah menghitung
+  useEffect(() => { rekanDiLaci(user.id).then(setRekan); }, []);
   const sudah = useRef(false);
   const selesai = () => { if (sudah.current) return; sudah.current = true; onSelesai(); };
-  if (!laci) return null;
-  if (can('sale.create') && laci.siap) return <HitungLaci tujuan="tutup" onClose={onClose} onSelesai={selesai} />;
+  if (!laci || !rekan) return null;
+  const pegang = can('sale.create') && laci.siap;
+  if (pegang && !rekan.length) return <HitungLaci tujuan="tutup" onClose={onClose} onSelesai={selesai} />;
   return <Modal title="Akhiri kerja" onClose={onClose}>
-    <p>Hari ini bekerja {durasi(Date.now() - mulai)}.</p>
+    <p>Hari ini bekerja {durasi(Date.now() - mulai)}.{pegang && <> Uang laci tidak perlu dihitung, <b>{rekan.join(', ')}</b> masih bekerja.</>}</p>
     <div className="row end"><button className="ghost" onClick={onClose}>Batal</button><button className="primary" autoFocus onClick={selesai}>Akhiri dan keluar</button></div>
   </Modal>;
 }
