@@ -1,15 +1,16 @@
 export const PERMS: { kode: string; nama: string }[] = [
   { kode: 'sale.create', nama: 'Jualan dan cetak struk' },
-  { kode: 'sale.discount', nama: 'Beri diskon atau jual di bawah modal' },
+  { kode: 'sale.discount', nama: 'Beri diskon atau jual di bawah modal tanpa minta izin' },
   { kode: 'sale.void', nama: 'Batalkan transaksi hari ini' },
   { kode: 'sale.return', nama: 'Terima barang yang dikembalikan' },
   { kode: 'product.manage', nama: 'Ubah data barang' },
   { kode: 'price.change', nama: 'Ubah harga jual' },
-  { kode: 'recipe.manage', nama: 'Buat dan ubah resep racikan' },
-  { kode: 'recipe.produce', nama: 'Buat stok racikan' },
+  { kode: 'recipe.manage', nama: 'Tambah dan ubah racikan' },
+  { kode: 'recipe.produce', nama: 'Siapkan racikan' },
   { kode: 'purchase.create', nama: 'Terima barang dari distributor' },
   { kode: 'payable.pay', nama: 'Bayar utang ke distributor' },
   { kode: 'stock.opname', nama: 'Hitung stok' },
+  { kode: 'stock.adjust', nama: 'Ubah stok dari hasil hitungan atau tanpa faktur' },
   { kode: 'promo.manage', nama: 'Kelola promo' },
   { kode: 'member.manage', nama: 'Kelola pelanggan & jenis member' },
   { kode: 'report.view', nama: 'Lihat laporan uang' },
@@ -20,7 +21,7 @@ export const PERMS: { kode: string; nama: string }[] = [
 ];
 
 export const DEFAULT_ROLES = [
-  { id: 'role-apoteker', kode: 'apoteker', nama: 'Apoteker', perms: ['sale.create', 'sale.discount', 'sale.return', 'product.manage', 'recipe.manage', 'recipe.produce', 'purchase.create', 'stock.opname'] },
+  { id: 'role-apoteker', kode: 'apoteker', nama: 'Apoteker', perms: ['sale.create', 'sale.return', 'product.manage', 'recipe.manage', 'recipe.produce', 'purchase.create', 'stock.opname'] },
   { id: 'role-kasir', kode: 'kasir', nama: 'Kasir', perms: ['sale.create'] },
 ];
 
@@ -36,3 +37,23 @@ export function effectivePerms(user: any, roles: any[]): Set<string> {
 }
 
 export function permName(kode: string) { return PERMS.find((p) => p.kode === kode)?.nama ?? kode; }
+
+/** Yang bisa dimintakan izin oleh karyawan, dengan nama pendek untuk kotak centang "boleh menyetujui". */
+export const APPROVABLE: { kode: string; nama: string }[] = [
+  { kode: 'sale.discount', nama: 'Diskon' },
+  { kode: 'sale.void', nama: 'Pembatalan transaksi' },
+  { kode: 'sale.return', nama: 'Barang dikembalikan' },
+  { kode: 'price.change', nama: 'Perubahan harga jual' },
+  { kode: 'product.manage', nama: 'Data barang dan barcode' },
+  { kode: 'stock.adjust', nama: 'Hasil hitung stok dan stok tanpa faktur' },
+];
+/**
+ * Siapa yang boleh menyetujui permintaan orang lain: pemilik, atau karyawan yang diberi wewenang pemilik
+ * (approvePerms, bisa dibatasi sampai tanggal approveUntil). Akun lama yang belum diatur memakai izinnya sendiri.
+ */
+export function canApprove(user: any, perm: string, roles: any[], today: string): boolean {
+  if (!user || user.aktif === false) return false;
+  if (user.isOwner) return true;
+  if (!Array.isArray(user.approvePerms)) return effectivePerms(user, roles).has(perm);
+  return user.approvePerms.includes(perm) && (!user.approveUntil || user.approveUntil >= today);
+}

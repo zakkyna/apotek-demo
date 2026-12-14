@@ -220,3 +220,14 @@ export function watchRows(from: number, to: number, d: { sales: any[]; logs: any
     return { ...r, porsiLain: avg };
   });
 }
+
+/** Pemakaian diskon per kasir: berapa kali, nilainya, yang tanpa struk, dan member yang sama dipakai berulang di hari yang sama. */
+export function diskonKasir(sales: any[], kasirId: string) {
+  const xs = sales.filter((s) => s.kasirId === kasirId && s.status !== 'void');
+  const pot = (s: any) => (s.diskonPromo || 0) + (s.diskonMember || 0) + (s.diskonManual || 0);
+  const ada = xs.filter((s) => pot(s) > 0);
+  const hari: Record<string, { nama: string; n: number }> = {};
+  for (const s of xs) if (s.memberId) { const k = `${ymd(s.createdAt)}|${s.memberId}`; (hari[k] ||= { nama: s.memberNama, n: 0 }).n++; }
+  const ulang = Object.values(hari).filter((x) => x.n >= 3).sort((a, b) => b.n - a.n)[0] || null;
+  return { n: ada.length, nilai: ada.reduce((a, s) => a + pot(s), 0), manual: xs.filter((s) => s.diskonManual > 0).length, tanpaStruk: ada.filter((s) => s.tanpaStruk).length, ulang };
+}

@@ -3,6 +3,8 @@
  * Semua fungsi di sini murni (tanpa database) supaya mudah dites.
  */
 import { ymd, addDays, DAY, parseYmd } from './fmt';
+import { findUnit } from './scan';
+import type { Rentang } from './rentang';
 import { ACC, METODE, metodeNama } from './core';
 
 export type PL = { pendapatan: number; retur: number; diskon: number; bersih: number; hpp: number; kotor: number; selisih: number; beban: number; laba: number };
@@ -50,6 +52,13 @@ export function periodOf(key: string, nowT = Date.now()): Period {
   }
   const days = key === '30' ? 30 : 7;
   return { key, label: `${days} hari terakhir`, from: addDays(nowT, -(days - 1)), to, prevFrom: addDays(nowT, -(2 * days - 1)), prevTo: addDays(nowT, -days), days };
+}
+
+/** Periode dari filter waktu, dengan pembanding sepanjang jumlah hari yang sama tepat sebelumnya. */
+export function periodFrom(r: Rentang, nowT = Date.now()): Period {
+  if (r.k === 'bulan' || r.k === '7' || r.k === '30') return periodOf(r.k, nowT);
+  const a = parseYmd(r.from), days = Math.round((parseYmd(r.to) - a) / DAY) + 1;
+  return { key: r.k, label: r.k === 'hari' ? 'Hari ini' : 'Tanggal pilihan', from: r.from, to: r.to, prevFrom: addDays(a, -days), prevTo: addDays(a, -1), days };
 }
 
 export type Day = { d: string; omzet: number; laba: number; n: number };
@@ -148,7 +157,7 @@ export function salesCSV(sales: any[]) {
  */
 export function matchScan(code: string, products: any[], units: any[]): { productId: string; pcs: number; unitNama: string } | null {
   const c = code.trim(); if (!c) return null;
-  const u = units.find((x) => x.barcode && x.barcode === c);
+  const u = findUnit(c, units);
   if (u && products.some((p) => p.id === u.productId)) return { productId: u.productId, pcs: u.isiPcs, unitNama: u.nama };
   const low = c.toLowerCase();
   const p = products.find((x) => (x.sku || '').toLowerCase() === low) || products.find((x) => x.nama.toLowerCase() === low);

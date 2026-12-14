@@ -1,10 +1,19 @@
 import React, { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, put } from '../db';
-import { useApp, actorOf, Modal, Badge, Empty, MoneyInput, Tabs, TopButton } from '../ui';
+import { useApp, actorOf, Modal, Badge, Empty, MoneyInput, Tabs, TopButton, RowActions } from '../ui';
 import { tgl, ymd, addDays, rp } from '../lib/fmt';
 import { logActivity, changeCollector } from '../lib/core';
 import { promoActive } from '../lib/pricing';
+import { findMember, normPhone } from '../lib/scan';
+import { browserPrint } from '../lib/printer';
+import { ScanBox } from '../scanner';
+import { qrSvg, qrDataUrl } from './Receipt';
+
+const HURUF = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+/** Kode kartu acak, jadi tidak bisa ditebak dari nomor urut. */
+export const kodeMember = () => 'MBR-' + [...crypto.getRandomValues(new Uint8Array(6))].map((x) => HURUF[x % HURUF.length]).join('');
+const esc = (t: string) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 
 export function Members() {
   const { can, page } = useApp();
@@ -27,26 +36,36 @@ function MemberList() {
   const ts = useLiveQuery(() => db.memberTypes.toArray(), []) || [];
   const [ed, setEd] = useState<any>(null);
   const [q, setQ] = useState('');
+  const [kartu, setKartu] = useState<any>(null);
+  const buatKartu = async (m: any) => setKartu(m.kode ? m : await put('members', { ...m, kode: kodeMember() }));
   const save = async () => {
     if (!ed.nama?.trim() || !ed.memberTypeId) return toast('Isi nama dan jenis member', 'err');
+    if (normPhone(ed.telepon).length < 8) return toast('Isi nomor HP yang lengkap', 'err');
+    const sama = ms.find((m) => m.id !== ed.id && normPhone(m.telepon) === normPhone(ed.telepon));
+    if (sama) return toast(`Nomor ini sudah dipakai ${sama.nama}`, 'err');
     const old = ed.id ? await db.members.get(ed.id) : null;
-    const r = await put('members', ed);
+    const r = await put('members', { ...ed, nama: ed.nama.trim(), kode: ed.kode || kodeMember() });
     const col = changeCollector(actorOf(user));
     if (old) { await col.log('member', r.id, r.nama, 'tipe', ts.find((t) => t.id === old.memberTypeId)?.nama, ts.find((t) => t.id === r.memberTypeId)?.nama); await col.log('member', r.id, r.nama, 'nama', old.nama, r.nama); await col.log('member', r.id, r.nama, 'telepon', old.telepon, r.telepon); }
     await logActivity(actorOf(user), old ? 'Ubah member' : 'Tambah member', r.nama, { perubahan: col.list });
-    toast('Member tersimpan'); setEd(null);
+    toast('Member tersimpan'); setEd(null); if (!old) setKartu(r);
   };
-  const list = ms.filter((m) => !q || (m.nama + m.telepon).toLowerCase().includes(q.toLowerCase()));
+  const tepat = findMember(q, ms);
+  const list = ms.filter((m) => !q || m.id === tepat?.id || (m.nama + m.telepon).toLowerCase().includes(q.toLowerCase()));
   return (
     <>
-      <div className="row"><input className="search grow" placeholder="Cari nama atau telepon" value={q} onChange={(e) => setQ(e.target.value)} /><TopButton primary label="Tambah member" short="Member" icon="plus" onClick={() => setEd({ nama: '', telepon: '', memberTypeId: ts[0]?.id })} /></div>
+      <div className="row"><div className="grow"><ScanBox label="Cari member" placeholder="Nama, nomor HP, atau scan kartu" value={q} onChange={setQ} /></div><TopButton primary label="Tambah member" short="Member" icon="plus" onClick={() => setEd({ nama: '', telepon: '', memberTypeId: ts[0]?.id })} /></div>
       <table><thead><tr><th>Nama</th><th className="nl">Telepon</th><th className="mv">Jenis member</th><th></th></tr></thead>
-        <tbody>{list.map((m) => { const t = ts.find((x) => x.id === m.memberTypeId); return <tr key={m.id}><td>{m.nama}</td><td>{m.telepon}</td><td>{t?.nama} <Badge tone="blue">{t?.diskonPersen}%</Badge></td><td><button className="ghost" onClick={() => setEd({ ...m })}>Ubah</button></td></tr>; })}</tbody></table>
+        <tbody>{list.map((m) => { const t = ts.find((x) => x.id === m.memberTypeId); return <tr key={m.id}><td>{m.nama}</td><td>{m.telepon}</td><td>{t?.nama} <Badge tone="blue">{t?.diskonPersen}%</Badge></td><td><RowActions title={m.nama} items={[{ label: 'Ubah', onClick: () => setEd({ ...m }) }, { label: 'Kartu member', onClick: () => buatKartu(m) }]} /></td></tr>; })}</tbody></table>
       {ed && <Modal title={ed.id ? 'Ubah member' : 'Tambah member'} onClose={() => setEd(null)}>
         <label>Nama<input value={ed.nama} onChange={(e) => setEd({ ...ed, nama: e.target.value })} autoFocus /></label>
-        <label>Telepon<input value={ed.telepon} inputMode="tel" onChange={(e) => setEd({ ...ed, telepon: e.target.value })} /></label>
+        <label>Nomor HP<input value={ed.telepon} inputMode="tel" onChange={(e) => setEd({ ...ed, telepon: e.target.value })} /></label>
         <label>Jenis member<select value={ed.memberTypeId} onChange={(e) => setEd({ ...ed, memberTypeId: e.target.value })}>{ts.filter((t) => t.aktif).map((t) => <option key={t.id} value={t.id}>{t.nama} ({t.diskonPersen}%)</option>)}</select></label>
         <div className="row end"><button className="ghost" onClick={() => setEd(null)}>Batal</button><button className="primary" onClick={save}>Simpan</button></div>
+      </Modal>}
+      {kartu && <Modal title="Kartu member" onClose={() => setKartu(null)}>
+        <div className="kartu"><span className="qr" role="img" aria-label="QR kartu member" dangerouslySetInnerHTML={{ __html: qrSvg(kartu.kode) }} /><div><b>{kartu.nama}</b><span>{ts.find((t) => t.id === kartu.memberTypeId)?.nama}</span><code>{kartu.kode}</code></div></div>
+        <div className="row end"><button className="ghost" onClick={() => setKartu(null)}>Tutup</button><button className="primary" onClick={() => { if (!browserPrint(`<div style="text-align:center"><img src="${qrDataUrl(kartu.kode)}" style="width:150px"><br><b>${esc(kartu.nama)}</b><br>${esc(kartu.kode)}</div>`)) toast('Tidak bisa mencetak di sini. Buka aplikasi di Chrome.', 'err'); }}>Cetak kartu</button></div>
       </Modal>}
     </>
   );

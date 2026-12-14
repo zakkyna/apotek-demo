@@ -14,6 +14,7 @@ export function stockSignals(d: { opnames: any[]; purchases: any[]; batchesCost?
   const from = startOfDay(nowT) - hariOpname * DAY;
   const minus: Record<string, { nama: string; rows: { tanggal: string; sel: number; oleh: string }[] }> = {};
   for (const o of d.opnames) {
+    if (o.status && o.status !== 'selesai') continue;
     if ((o.createdAt || 0) < from) continue;
     for (const i of o.items || []) if (i.selisih < 0) (minus[i.productId] ||= { nama: i.nama, rows: [] }).rows.push({ tanggal: o.tanggal, sel: i.selisih, oleh: o.userNama });
   }

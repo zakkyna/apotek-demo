@@ -35,6 +35,7 @@ function SettingsForm() {
   const setB = (k: string, v: any) => setS({ ...s, belanja: { ...b, [k]: v } });
   const BELANJA = { hariData: 'Hari data pemakaian', hariStok: 'Stok untuk berapa hari', edBulan: 'Pengingat kedaluwarsa (bulan)' };
   const saveBuy = async () => { await saveSettings({ belanja: s.belanja || {} }, actorOf(user), 'saran belanja', BELANJA); toast('Tersimpan'); };
+  const saveCari = async () => { await saveSettings({ kasirMinHuruf: Math.min(5, Number(s.kasirMinHuruf ?? 3)) }, actorOf(user), 'layar kasir', { kasirMinHuruf: 'Obat muncul setelah (huruf)' }); toast('Tersimpan'); };
   const save = async () => {
     if (!s.namaApotek?.trim()) return toast('Isi nama apotek', 'err');
     await saveSettings(Object.fromEntries(Object.keys(MAIN).map((k) => [k, s[k]])), actorOf(user), 'data apotek', MAIN); toast('Tersimpan');
@@ -60,6 +61,10 @@ function SettingsForm() {
           <button disabled={!support.usb} onClick={() => conn(connectUsb)}>Hubungkan lewat kabel USB</button>
           {printer && <><button onClick={() => testPrint(settings).catch((e) => toast(e.message, 'err'))}>Coba cetak</button><button className="ghost" onClick={disconnect}>Putuskan</button></>}
         </div>
+      </Fold>
+      <Fold title="Layar kasir">
+        <label>Daftar obat muncul setelah mengetik<select value={s.kasirMinHuruf ?? 3} onChange={(e) => setS({ ...s, kasirMinHuruf: Number(e.target.value) })}><option value={0}>Langsung tampil semua</option>{[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n} huruf</option>)}</select></label>
+        <div className="row end"><button className="primary" onClick={saveCari}>Simpan</button></div>
       </Fold>
       <Fold title="Saran belanja">
         <div className="form-grid">

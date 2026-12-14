@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, put } from '../db';
-import { useApp, actorOf, Badge, Empty, Modal, MoneyInput, Confirm, Tabs, Period } from '../ui';
-import { rp, ymd, jam, tgl, startOfDay, DAY, parseYmd } from '../lib/fmt';
+import { useApp, actorOf, Badge, Empty, Modal, MoneyInput, Confirm, Tabs, Waktu } from '../ui';
+import { rentang, batas, dalam } from '../lib/rentang';
+import { rp, ymd, jam, tgl, DAY, parseYmd } from '../lib/fmt';
 import { METODE, saveOpname, stockOf, logActivity } from '../lib/core';
 import { stockSignals } from '../lib/signals';
-import { cfg, scoreReport, watchRows, KATEGORI, expectedCash, claimsThisMonth, decideReport } from '../lib/fraud';
+import { cfg, scoreReport, watchRows, KATEGORI, expectedCash, claimsThisMonth, decideReport, diskonKasir } from '../lib/fraud';
 
 export function Watch() {
   const [tab, setTab] = useState<'lapor' | 'cek' | 'stok' | 'kas' | 'cocok'>('lapor');
@@ -28,12 +29,15 @@ const STATUS: Record<string, [string, any]> = { baru: ['Baru', 'amber'], voucher
 function Reports() {
   const { settings } = useApp();
   const c = cfg(settings);
-  const reports = useLiveQuery(() => db.reports.orderBy('createdAt').reverse().toArray(), []) || [];
+  const [w, setW] = useState(() => rentang('30'));
+  const semua = useLiveQuery(() => db.reports.orderBy('createdAt').reverse().toArray(), []) || [];
+  const reports = semua.filter((r) => dalam(r.createdAt, w));
   const sales = useLiveQuery(() => db.sales.toArray(), []) || [];
-  if (!reports.length) return <Empty title="Belum ada laporan pelanggan" />;
   return (
     <>
-      {reports.map((r) => <ReportCard key={r.id} r={r} sales={sales} reports={reports} c={c} />)}
+      <Waktu value={w} onChange={setW} />
+      {!reports.length && <Empty title="Belum ada laporan pelanggan" />}
+      {reports.map((r) => <ReportCard key={r.id} r={r} sales={sales} reports={semua} c={c} />)}
     </>
   );
 }
@@ -108,20 +112,13 @@ function QuickCount({ r, onClose }: { r: any; onClose: () => void }) {
   );
 }
 
-type Range = 'hari' | '7' | 'bulan';
-function range(r: Range) {
-  const t0 = startOfDay(Date.now()), end = t0 + DAY;
-  if (r === 'hari') return [t0, end];
-  if (r === '7') return [t0 - 6 * DAY, end];
-  return [parseYmd(ymd(t0).slice(0, 8) + '01'), end];
-}
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 
 function WatchList() {
   const { settings } = useApp();
   const c = cfg(settings);
-  const [r, setR] = useState<Range>('7');
-  const [from, to] = range(r);
+  const [w, setW] = useState(() => rentang('7'));
+  const [from, to] = batas(w);
   const data = useLiveQuery(async () => ({
     sales: await db.sales.where('createdAt').between(from, to).toArray(),
     logs: await db.activityLogs.where('createdAt').between(from, to).toArray(),
@@ -130,28 +127,34 @@ function WatchList() {
   const rows = data ? watchRows(from, to, data, c) : [];
   return (
     <>
-      <div className="range-bar"><Period items={[['hari', 'Hari ini'], ['7', '7 hari'], ['bulan', 'Bulan ini']]} value={r} onChange={setR} /></div>
+      <Waktu value={w} onChange={setW} />
       <p className="muted small">Petunjuk saja, bukan bukti kecurangan.</p>
       {!rows.length ? <Empty title="Belum ada transaksi" /> : <div className="tbl-wrap"><table className="kvt">
-        <thead><tr><th>Kasir</th><th>Transaksi</th><th>Transaksi berisi promo</th><th>Transaksi kecil menyusul</th><th>Belanjaan promo semua</th><th>Barang dihapus</th><th>Transaksi dibatalkan</th><th>Tanpa struk</th><th>Selisih uang laci</th><th>Laporan pelanggan</th></tr></thead>
-        <tbody>{rows.map((x) => <tr key={x.kasirId}>
+        <thead><tr><th>Kasir</th><th>Transaksi</th><th>Diskon diberikan</th><th>Diskon tanpa struk</th><th>Member yang sama berulang</th><th>Transaksi berisi promo</th><th>Transaksi kecil menyusul</th><th>Belanjaan promo semua</th><th>Barang dihapus</th><th>Transaksi dibatalkan</th><th>Tanpa struk</th><th>Selisih uang laci</th><th>Laporan pelanggan</th></tr></thead>
+        <tbody>{rows.map((x) => { const d = diskonKasir(data!.sales, x.kasirId); return <tr key={x.kasirId}>
           <td><b>{x.nama}</b></td><td>{x.transaksi}</td>
+          <td>{rp(d.nilai)}<small className="muted"> ({d.n} transaksi{d.manual ? `, ${d.manual} dengan izin` : ''})</small></td>
+          <td className={d.tanpaStruk ? 'neg' : ''}>{d.tanpaStruk}</td>
+          <td>{d.ulang ? <span className="neg">{d.ulang.nama} {d.ulang.n} kali sehari</span> : 'tidak ada'}</td>
           <td>{pct(x.porsiPromo)}{x.porsiLain !== null && <small className="muted"> (kasir lain {pct(x.porsiLain)})</small>}</td>
           <td>{x.susulan === null ? <small className="muted">belum diatur</small> : x.susulan}</td>
           <td>{x.allPromo}</td><td>{x.hapus}</td><td>{x.void}</td><td>{x.tanpaStruk}</td>
           <td>{x.shiftTutup ? <>{x.selisihKas === 0 ? 'cocok' : rp(x.selisihKas)}<small className="muted"> ({x.shiftSelisih} dari {x.shiftTutup} shift selisih)</small></> : <small className="muted">belum ada</small>}</td>
           <td>{x.laporan}{x.laporan > 0 && <small className="muted"> dari {x.waBeda} nomor</small>}</td>
-        </tr>)}</tbody></table></div>}
+        </tr>; })}</tbody></table></div>}
     </>
   );
 }
 
 function Shifts() {
-  const shifts = useLiveQuery(() => db.shifts.orderBy('mulaiAt').reverse().toArray(), []) || [];
+  const [w, setW] = useState(() => rentang('30'));
+  const [a, b] = batas(w);
+  const shifts = useLiveQuery(() => db.shifts.where('mulaiAt').between(a, b).reverse().toArray(), [a, b]) || [];
   const exp = useLiveQuery(async () => Object.fromEntries(await Promise.all(shifts.filter((s) => s.status === 'buka').map(async (s) => [s.id, await expectedCash(s)]))), [shifts]) || {};
-  if (!shifts.length) return <Empty title="Belum ada shift" />;
+  if (!shifts.length) return <><Waktu value={w} onChange={setW} /><Empty title="Belum ada shift" /></>;
   return (
     <>
+      <Waktu value={w} onChange={setW} />
       <table><thead><tr><th>Kasir</th><th>Mulai</th><th>Tutup</th><th>Uang awal</th><th>Dihitung kasir</th><th>Seharusnya</th><th className="mv">Selisih</th></tr></thead>
         <tbody>{shifts.map((s) => <tr key={s.id}>
           <td><b>{s.kasirNama}</b></td><td>{jam(s.mulaiAt)}</td><td>{s.status === 'tutup' ? jam(s.tutupAt) : <Badge tone="blue">Masih buka</Badge>}</td>
@@ -167,6 +170,7 @@ function Reconcile() {
   const { user, toast } = useApp();
   const [d, setD] = useState(ymd(Date.now()));
   const [val, setVal] = useState<Record<string, number>>({});
+  const [w, setW] = useState(() => rentang('30'));
   const t0 = parseYmd(d);
   const sales = useLiveQuery(() => db.sales.where('createdAt').between(t0, t0 + DAY).toArray(), [t0]) || [];
   const hist = useLiveQuery(() => db.reconciliations.orderBy('tanggal').reverse().toArray(), []) || [];
@@ -195,9 +199,9 @@ function Reconcile() {
             <td>{v === undefined ? '-' : v - tot === 0 ? <Badge tone="green">Cocok</Badge> : <Badge tone="red">{v - tot > 0 ? '+' : ''}{rp(v - tot)}</Badge>}</td></tr>;
         })}</tbody></table>
       <div className="row end"><button className="primary" disabled={!Object.keys(val).length} onClick={save}>Simpan</button></div>
-      {hist.length > 0 && <><h3>Riwayat</h3>
+      {hist.length > 0 && <><h3>Riwayat</h3><Waktu value={w} onChange={setW} />
         <table><thead><tr><th>Tanggal</th><th className="nl">Cara bayar</th><th>Di kasir</th><th>Di bank</th><th className="mv">Selisih</th></tr></thead>
-          <tbody>{hist.map((h) => <tr key={h.id}><td>{tgl(h.tanggal)}</td><td>{METODE.find((m) => m.kode === h.metode)?.nama}</td><td>{rp(h.sistem)}</td><td>{rp(h.bank)}</td><td>{h.selisih === 0 ? 'cocok' : rp(h.selisih)}</td></tr>)}</tbody></table></>}
+          <tbody>{hist.filter((h) => dalam(h.tanggal, w)).map((h) => <tr key={h.id}><td>{tgl(h.tanggal)}</td><td>{METODE.find((m) => m.kode === h.metode)?.nama}</td><td>{rp(h.sistem)}</td><td>{rp(h.bank)}</td><td>{h.selisih === 0 ? 'cocok' : rp(h.selisih)}</td></tr>)}</tbody></table></>}
     </>
   );
 }

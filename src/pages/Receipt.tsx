@@ -30,7 +30,7 @@ export function ReceiptView({ sale, settings, reprint }: { sale: any; settings: 
 }
 
 export function ReceiptModal({ sale, reprint, onClose, auto }: { sale: any; reprint?: boolean; onClose: () => void; auto?: boolean }) {
-  const { settings, toast, user, go } = useApp();
+  const { settings, toast, user, go, approve } = useApp();
   const printer = usePrinter();
   const [msg, setMsg] = useState('');
   const [hub, setHub] = useState(false);
@@ -65,15 +65,25 @@ export function ReceiptModal({ sale, reprint, onClose, auto }: { sale: any; repr
   const finish = async () => {
     if (!reprint && !printed.current) {
       const s = await db.sales.get(sale.id);
+      if (s?.strukWajib && !(s.cetak > 0) && !s.cetakBrowser && !s.tanpaStruk) {
+        const a = await approve('sale.discount', `Tidak memberi struk untuk ${sale.noStruk}, diskon ${rp((sale.diskonPromo || 0) + (sale.diskonMember || 0) + (sale.diskonManual || 0))}`, `struk|${sale.id}`);
+        if (!a) return false;
+        await put('sales', { ...s, tanpaStruk: true, tanpaStrukOleh: a.nama });
+        await logActivity(actorOf(user), 'Transaksi tanpa struk', `${sale.noStruk} · ada diskon`, a.id !== user.id ? { disetujuiId: a.id, disetujuiNama: a.nama } : {});
+        return true;
+      }
       if (s && !(s.cetak > 0) && !s.cetakBrowser && !s.tanpaStruk) {
         await put('sales', { ...s, tanpaStruk: true });
         await logActivity(actorOf(user), 'Transaksi tanpa struk', `${sale.noStruk} · struk ditunjukkan di layar`);
       }
     }
+    return true;
   };
-  const close = async () => { await finish(); onClose(); };
+  const close = async () => { if (await finish()) onClose(); };
+  const wajib = !reprint && !!sale.strukWajib && !printed.current;
   const tryReport = async () => {
-    await finish(); onClose();
+    if (!(await finish())) return;
+    onClose();
     const url = reportUrl(sale, { ...settings, fraud: { ...(settings.fraud || {}), linkLapor: '' } });
     go(url.slice(url.indexOf('#') + 1));
   };
@@ -81,6 +91,7 @@ export function ReceiptModal({ sale, reprint, onClose, auto }: { sale: any; repr
     <Modal title={reprint ? 'Cetak ulang struk' : 'Pembayaran berhasil'} onClose={close}>
       {!reprint && sale.metodeBayar === 'tunai' && sale.kembali > 0 && <div className="etiket total-box"><span>Kembalian</span><b>{rp(sale.kembali)}</b></div>}
       <ReceiptView sale={sale} settings={settings} reprint={reprint} />
+      {wajib && <p className="warn">Ada diskon, struknya harus diberikan ke pembeli</p>}
       {msg && <p className="muted">{msg}</p>}
       {hub && <div className="row wrap">
         {support.bluetooth && <button onClick={() => connect('bt')}>Bluetooth</button>}
@@ -91,8 +102,9 @@ export function ReceiptModal({ sale, reprint, onClose, auto }: { sale: any; repr
         {sale.status !== 'void' && <button className="link" onClick={tryReport}>Contoh halaman lapor</button>}
       </p>
       <div className="row end">
-        {printer ? <button className={reprint ? 'primary' : ''} onClick={doPrint}>{printed.current ? 'Cetak lagi' : 'Cetak'}</button> : <button className={reprint ? 'primary' : ''} onClick={viaBrowser}>Cetak</button>}
-        <button className={reprint ? 'ghost' : 'primary'} onClick={close}>{reprint ? 'Tutup' : 'Selesai'}</button>
+        {wajib && <button className="ghost" onClick={close}>Tanpa struk</button>}
+        <button className={reprint || wajib ? 'primary' : ''} onClick={printer ? doPrint : viaBrowser}>{wajib ? 'Cetak struk' : printed.current ? 'Cetak lagi' : 'Cetak'}</button>
+        {!wajib && <button className={reprint ? 'ghost' : 'primary'} onClick={close}>{reprint ? 'Tutup' : 'Selesai'}</button>}
       </div>
     </Modal>
   );

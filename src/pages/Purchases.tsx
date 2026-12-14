@@ -1,9 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, put } from '../db';
-import { useApp, actorOf, Modal, MoneyInput, Badge, Empty, Icon, Confirm, useAsync, Tabs, TopButton } from '../ui';
-import { rp, num, tgl, ymd, addDays } from '../lib/fmt';
-import { createPurchase, logActivity, findDuplicateFaktur } from '../lib/core';
+import { useApp, actorOf, Modal, Badge, Empty, Confirm, useAsync, Tabs, TopButton, Waktu } from '../ui';
+import { rentang, dalam } from '../lib/rentang';
+import { TerimaBarang } from './Terima';
+import { rp, num, tgl } from '../lib/fmt';
+import { logActivity } from '../lib/core';
 import { purchaseSuggestions, createPurchaseOrder, setPOStatus, PO_STATUS, poText, waLink, poTotalText, type Suggestion } from '../lib/buy';
 import { useCatalog } from './Pos';
 
@@ -17,8 +19,10 @@ export function Purchases() {
   useEffect(() => { if (TABS.some(([k]) => k === sub)) setTabS(sub); }, [sub]);
   const setTab = (t: Tab) => { setTabS(t); go(t === 'faktur' ? 'pembelian' : `pembelian/${t}`); };
   const [form, setForm] = useState<null | { po?: any }>(null);
+  const [w, setW] = useState(() => rentang('semua'));
   const purchases = useLiveQuery(() => db.purchases.orderBy('tglFaktur').reverse().toArray(), []) || [];
   const spOpen = useLiveQuery(() => db.purchaseOrders.filter((p) => p.status === 'draft' || p.status === 'dikirim').count(), []) || 0;
+  const masuk = purchases.filter((p) => dalam(p.tglFaktur, w));
   return (
     <div className="page">
       <div className="page-h"><h1>Barang masuk</h1>
@@ -27,10 +31,11 @@ export function Purchases() {
           <TopButton primary label="Terima barang" short="Terima" icon="plus" onClick={() => setForm({})} />
         </div>
       </div>
-      {tab === 'faktur' && !purchases.length && <Empty title="Belum ada barang masuk" />}
-      {tab === 'faktur' && purchases.length > 0 && <div className="scroll"><table className="stack">
+      {tab === 'faktur' && <Waktu value={w} onChange={setW} />}
+      {tab === 'faktur' && !masuk.length && <Empty title="Belum ada barang masuk" />}
+      {tab === 'faktur' && masuk.length > 0 && <div className="scroll"><table className="stack">
         <thead><tr><th className="nl">Tanggal</th><th className="nl">No. faktur</th><th className="ti">Distributor</th><th>Jenis barang</th><th className="mv">Total</th><th className="nl">Cara bayar</th><th className="nl">Status</th></tr></thead>
-        <tbody>{purchases.map((p) => <tr key={p.id}><td>{tgl(p.tglFaktur)}</td><td>{p.noFaktur}{p.nomorGanda && <> <Badge tone="red">Nomor ganda</Badge></>}</td><td>{p.supplierNama}</td><td>{p.items.length}</td><td>{rp(p.total)}</td>
+        <tbody>{masuk.map((p) => <tr key={p.id}><td>{tgl(p.tglFaktur)}</td><td>{p.noFaktur}{p.nomorGanda && <> <Badge tone="red">Nomor ganda</Badge></>}</td><td>{p.supplierNama}</td><td>{new Set(p.items.map((i: any) => i.productId)).size}</td><td>{rp(p.total)}</td>
           <td>{p.metode === 'tunai' ? 'Bayar langsung' : `Bayar sebelum ${tgl(p.jatuhTempo)}`}</td>
           <td>{p.status === 'lunas' ? <Badge tone="green">Lunas</Badge> : p.status === 'sebagian' ? <Badge tone="amber">Dicicil</Badge> : <Badge tone="red">Belum dibayar</Badge>}</td></tr>)}</tbody>
       </table></div>}
@@ -38,7 +43,7 @@ export function Purchases() {
       {tab === 'sp' && <PurchaseOrders onReceive={(po) => setForm({ po })} />}
       {tab === 'harga' && <PriceHistory purchases={purchases} />}
       {tab === 'pbf' && <Suppliers />}
-      {form && <PurchaseForm po={form.po} onClose={() => setForm(null)} />}
+      {form && <TerimaBarang po={form.po} onClose={() => setForm(null)} />}
     </div>
   );
 }
@@ -71,68 +76,6 @@ function Suppliers() {
         <input placeholder="Nama distributor" value={n} onChange={(e) => setN(e.target.value)} /><input placeholder="Telepon" value={t} onChange={(e) => setT(e.target.value)} /><button className="primary">Tambah distributor</button>
       </form>
     </>
-  );
-}
-
-/** Baris baru sengaja belum berisi obat, supaya tidak ada barang yang tercatat tanpa dipilih. */
-const KOSONG = { productId: '', nama: '', unitNama: '', isiPcs: 1, qty: 1, harga: 0, ed: '', noBatch: '' };
-
-function PurchaseForm({ onClose, po }: { onClose: () => void; po?: any }) {
-  const { user, toast } = useApp();
-  const cat = useCatalog();
-  const sups = useLiveQuery(() => db.suppliers.toArray(), []) || [];
-  const [h, setH] = useState({ supplierId: po?.supplierId || '', noFaktur: '', tglFaktur: ymd(Date.now()), metode: 'tempo' as 'tunai' | 'tempo', jatuhTempo: addDays(Date.now(), 30) });
-  const [items, setItems] = useState<any[]>(() => [...(po?.items || []).map((i: any) => ({ productId: i.productId, nama: i.nama, unitNama: i.unitNama, isiPcs: i.isiPcs, qty: i.qty, harga: i.hargaPerkiraan || 0, ed: '', noBatch: '' })), ...(po ? [] : [KOSONG])]);
-  const [dup, setDup] = useState<any>(null);
-  const obat = cat.products.filter((p) => p.tipe !== 'racikan');
-  const addItem = () => setItems([...items, KOSONG]);
-  const upd = (i: number, patch: any) => setItems(items.map((it, j) => {
-    if (j !== i) return it;
-    const n = { ...it, ...patch };
-    if (patch.productId) { const p = cat.products.find((x) => x.id === patch.productId); const u = cat.unitsOf(p.id).slice(-1)[0]; Object.assign(n, { nama: p.nama, unitNama: u.nama, isiPcs: u.isiPcs }); }
-    if (patch.unitNama) n.isiPcs = cat.unitsOf(n.productId).find((u) => u.nama === patch.unitNama)?.isiPcs || 1;
-    return n;
-  }));
-  const total = items.reduce((s, i) => s + i.qty * i.harga, 0);
-  const save = async (bolehGanda = false) => {
-    try {
-      if (!h.supplierId) throw new Error('Pilih distributor');
-      if (!h.noFaktur.trim()) throw new Error('Isi nomor faktur');
-      if (items.some((i) => !i.productId)) throw new Error('Pilih barangnya');
-      const tanpaEd = items.find((i) => !i.ed); if (tanpaEd) throw new Error(`Isi tanggal kedaluwarsa ${tanpaEd.nama}`);
-      if (!bolehGanda) { const g = await findDuplicateFaktur(h.supplierId, h.noFaktur); if (g) { setDup(g); return; } }
-      await createPurchase({ ...h, items, actor: actorOf(user), poId: po?.id || null, bolehGanda });
-      toast('Stok sudah bertambah'); onClose();
-    } catch (e: any) { toast(e.message, 'err'); }
-  };
-  return (
-    <Modal title="Terima barang" onClose={onClose} wide>
-      <div className="form-grid">
-        <label>Distributor<select value={h.supplierId} onChange={(e) => setH({ ...h, supplierId: e.target.value })}><option value="">Pilih distributor</option>{sups.map((s) => <option key={s.id} value={s.id}>{s.nama}</option>)}</select></label>
-        <label>Nomor faktur<input value={h.noFaktur} onChange={(e) => setH({ ...h, noFaktur: e.target.value })} /></label>
-        <label>Tanggal faktur<input type="date" value={h.tglFaktur} onChange={(e) => setH({ ...h, tglFaktur: e.target.value })} /></label>
-        <label>Cara bayar<select value={h.metode} onChange={(e) => setH({ ...h, metode: e.target.value as any })}><option value="tunai">Bayar langsung</option><option value="tempo">Bayar nanti</option></select></label>
-        {h.metode === 'tempo' && <label>Bayar sebelum<input type="date" value={h.jatuhTempo} onChange={(e) => setH({ ...h, jatuhTempo: e.target.value })} /></label>}
-      </div>
-      <div className="scroll"><table>
-        <thead><tr><th>Barang</th><th>Satuan</th><th>Jumlah</th><th>Harga beli satuan</th><th>Kedaluwarsa</th><th>No. batch</th><th></th></tr></thead>
-        <tbody>{items.map((it, i) => (
-          <tr key={i}>
-            <td><select value={it.productId} onChange={(e) => upd(i, { productId: e.target.value })}>{!it.productId && <option value="">Pilih barang</option>}{obat.map((p) => <option key={p.id} value={p.id}>{p.nama}</option>)}</select></td>
-            <td><select value={it.unitNama} onChange={(e) => upd(i, { unitNama: e.target.value })}>{cat.unitsOf(it.productId).map((u) => <option key={u.id} value={u.nama}>{u.nama} isi {u.isiPcs}</option>)}</select></td>
-            <td><input type="number" min={1} value={it.qty} onChange={(e) => upd(i, { qty: Math.max(1, Number(e.target.value) || 1) })} /></td>
-            <td><MoneyInput value={it.harga} onChange={(n) => upd(i, { harga: n })} /></td>
-            <td><input type="date" value={it.ed} onChange={(e) => upd(i, { ed: e.target.value })} className={!it.ed ? 'need' : ''} /></td>
-            <td><input value={it.noBatch} placeholder="boleh kosong" onChange={(e) => upd(i, { noBatch: e.target.value })} /></td>
-            <td>{items.length > 1 && <button className="ghost" onClick={() => setItems(items.filter((_, j) => j !== i))}>Hapus</button>}</td>
-          </tr>
-        ))}</tbody>
-      </table></div>
-      <button onClick={addItem}><Icon name="plus" size={18} />Tambah barang</button>
-      <p className="change">Total {rp(total)}</p>
-      <div className="row end"><button className="ghost" onClick={onClose}>Batal</button><button className="primary" disabled={!items.length} onClick={() => save()}>Simpan</button></div>
-      {dup && <Confirm danger title="Faktur ini sudah dicatat" text={`${dup.noFaktur} dari ${dup.supplierNama}, ${tgl(dup.tglFaktur)}, ${rp(dup.total)}. Kalau disimpan lagi, stok dan utang bisa tercatat dua kali.`} yesLabel="Tetap simpan" onNo={() => setDup(null)} onYes={() => { setDup(null); save(true); }} />}
-    </Modal>
   );
 }
 

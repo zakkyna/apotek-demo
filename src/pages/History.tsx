@@ -1,43 +1,52 @@
 import React, { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db';
-import { useApp, actorOf, Modal, Badge, Confirm, Empty, RowActions } from '../ui';
-import { rp, jam, ymd, parseYmd, DAY } from '../lib/fmt';
+import { useApp, actorOf, Modal, Badge, Confirm, Empty, RowActions, Waktu } from '../ui';
+import { ScanBox } from '../scanner';
+import { rp, jam } from '../lib/fmt';
+import { rentang, batas } from '../lib/rentang';
 import { voidSale, returnSale, metodeNama } from '../lib/core';
 import { ReceiptModal } from './Receipt';
 
+/** Kasir hanya melihat transaksinya sendiri hari ini. Transaksi lain dibuka dengan nomor struk lengkap dari pembeli. */
 export function History() {
-  const { approve, toast } = useApp();
-  const [day, setDay] = useState(ymd(Date.now()));
+  const { approve, toast, user, can } = useApp();
+  const penuh = user.isOwner || can('report.view') || can('fraud.view');
+  const [w, setW] = useState(() => rentang('hari'));
   const [s, setS] = useState('');
-  const t0 = parseYmd(day);
-  const sales = useLiveQuery(() => db.sales.where('createdAt').between(t0, t0 + DAY).reverse().toArray(), [t0]) || [];
+  const [a, b] = batas(penuh ? w : rentang('hari'));
+  const no = s.trim().toLowerCase();
+  const sales = useLiveQuery(async () => {
+    if (penuh) return db.sales.where('createdAt').between(a, b).reverse().toArray();
+    if (no) return db.sales.filter((x) => x.noStruk.toLowerCase() === no).toArray();
+    return (await db.sales.where('createdAt').between(a, b).reverse().toArray()).filter((x) => x.kasirId === user.id);
+  }, [a, b, penuh, penuh ? '' : no]) || [];
   const [view, setView] = useState<any>(null);
   const [voiding, setVoiding] = useState<any>(null);
   const [ret, setRet] = useState<any>(null);
-  const list = sales.filter((x) => !s || x.noStruk.toLowerCase().includes(s.toLowerCase()) || (x.memberNama || '').toLowerCase().includes(s.toLowerCase()));
+  const list = !penuh ? sales : sales.filter((x) => !s || x.noStruk.toLowerCase().includes(s.toLowerCase()) || (x.memberNama || '').toLowerCase().includes(s.toLowerCase()));
   const totalDay = list.filter((x) => x.status === 'selesai').reduce((a, x) => a + x.total, 0);
 
   return (
     <div className="page">
-      <div className="page-h"><h1>Riwayat jualan</h1>
-        <div className="row"><input type="date" value={day} onChange={(e) => e.target.value && setDay(e.target.value)} aria-label="Tanggal" /><input placeholder="Cari nomor struk atau nama member" value={s} onChange={(e) => setS(e.target.value)} /></div>
-      </div>
-      <p className="page-sub">{list.length} transaksi, {rp(totalDay)}</p>
-      {!list.length && <Empty title="Belum ada jualan" />}
+      <div className="page-h"><h1>Riwayat jualan</h1></div>
+      {penuh && <Waktu value={w} onChange={setW} />}
+      <ScanBox noScan label="Cari transaksi" placeholder={penuh ? 'Cari nomor struk atau nama member' : 'Transaksi lama: ketik nomor struk lengkap'} value={s} onChange={setS} />
+      {(penuh || !no) && <p className="page-sub">{penuh ? '' : 'Jualan Anda hari ini: '}{list.length} transaksi, {rp(totalDay)}</p>}
+      {!list.length && <Empty title={no ? 'Tidak ditemukan' : 'Belum ada jualan'} />}
       <div className="scroll">
         <table className="stack">
           <thead><tr><th>Jam</th><th className="nl">No. struk</th><th>Kasir</th><th className="nl">Bayar pakai</th><th className="mv">Total</th><th className="nl">Status</th><th></th></tr></thead>
           <tbody>
-            {list.map((x) => (
+            {list.slice(0, 300).map((x) => (
               <tr key={x.id} className={x.status === 'void' ? 'void' : ''}>
                 <td>{jam(x.createdAt)}</td><td>{x.noStruk}</td><td>{x.kasirNama}</td><td>{metodeNama(x.metodeBayar)}</td><td>{rp(x.total)}</td>
                 <td>{x.status === 'void' ? <Badge tone="red">Dibatalkan</Badge> : x.items.some((i: any) => i.returnedQty) ? <Badge tone="amber">Ada barang kembali</Badge> : <Badge tone="green">Selesai</Badge>}</td>
                 <td><RowActions title={x.noStruk} items={[
                   { label: 'Lihat struk', onClick: () => setView(x) },
                   ...(x.status === 'selesai' ? [
-                    { label: 'Batalkan transaksi', danger: true, onClick: async () => { const a = await approve('sale.void', `Batalkan transaksi ${x.noStruk}`); if (a) setVoiding({ sale: x, by: a }); } },
-                    { label: 'Barang dikembalikan', onClick: async () => { const a = await approve('sale.return', `Barang dikembalikan dari ${x.noStruk}`); if (a) setRet({ sale: x, by: a }); } },
+                    { label: 'Batalkan transaksi', danger: true, onClick: async () => { const a = await approve('sale.void', `Batalkan transaksi ${x.noStruk}, ${rp(x.total)}`, `void|${x.id}`); if (a) setVoiding({ sale: x, by: a }); } },
+                    { label: 'Barang dikembalikan', onClick: async () => { const a = await approve('sale.return', `Barang dikembalikan dari ${x.noStruk}, ${rp(x.total)}`, `retur|${x.id}`); if (a) setRet({ sale: x, by: a }); } },
                   ] : []),
                 ]} /></td>
               </tr>
@@ -45,6 +54,7 @@ export function History() {
           </tbody>
         </table>
       </div>
+      {list.length > 300 && <p className="muted small">Menampilkan 300 terbaru.</p>}
       {view && <ReceiptModal sale={view} reprint onClose={() => setView(null)} />}
       {voiding && <Confirm title={`Batalkan ${voiding.sale.noStruk}?`} text={`${rp(voiding.sale.total)} dibatalkan dan barangnya kembali ke stok.`} danger needReason yesLabel="Ya, batalkan transaksi"
         onNo={() => setVoiding(null)} onYes={async (r) => { try { await voidSale(voiding.sale.id, r, actorOf(voiding.by)); toast('Transaksi dibatalkan'); } catch (e: any) { toast(e.message, 'err'); } setVoiding(null); }} />}

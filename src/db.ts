@@ -9,8 +9,8 @@ import Dexie, { type Table } from 'dexie';
 export type Meta = { id: string; createdAt: number; updatedAt: number; deviceId: string; syncStatus: 'local' | 'synced' };
 export type Rec = Meta & Record<string, any>;
 
-export { TABLES, TABLES_V2, TABLES_V3, TABLES_V4, TABLE_NAMES } from '../shared/schema.mjs';
-import { TABLES, TABLES_V2, TABLES_V3, TABLES_V4 } from '../shared/schema.mjs';
+export { TABLES, TABLES_V2, TABLES_V3, TABLES_V4, TABLES_V5, TABLE_NAMES } from '../shared/schema.mjs';
+import { TABLES, TABLES_V2, TABLES_V3, TABLES_V4, TABLES_V5 } from '../shared/schema.mjs';
 
 export class ApotekDB extends Dexie {
   users!: Table<Rec, string>;
@@ -41,6 +41,7 @@ export class ApotekDB extends Dexie {
   vouchers!: Table<Rec, string>;
   reconciliations!: Table<Rec, string>;
   purchaseOrders!: Table<Rec, string>;
+  requests!: Table<Rec, string>;
 
   constructor(name = 'apotek-pos-demo', opts?: any) {
     super(name, opts);
@@ -48,6 +49,7 @@ export class ApotekDB extends Dexie {
     this.version(2).stores(TABLES_V2);
     this.version(3).stores(TABLES_V3);
     this.version(4).stores(TABLES_V4);
+    this.version(5).stores(TABLES_V5);
   }
 }
 

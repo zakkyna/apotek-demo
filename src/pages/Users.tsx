@@ -2,8 +2,12 @@ import React, { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, put } from '../db';
 import { useApp, actorOf, Modal, Badge, More, TopButton, RowActions } from '../ui';
-import { PERMS, effectivePerms, permName } from '../lib/perms';
-import { logActivity, logChange, changeCollector } from '../lib/core';
+import { PERMS, APPROVABLE, canApprove, effectivePerms, permName } from '../lib/perms';
+import { tgl } from '../lib/fmt';
+import { logActivity, logChange, changeCollector, todayYmd } from '../lib/core';
+
+const bisaSetuju = (u: any, roles: any[]) => APPROVABLE.filter((p) => canApprove({ ...u, approveUntil: null, aktif: true }, p.kode, roles, todayYmd()));
+const wewenang = (u: any, roles: any[]) => { const x = bisaSetuju(u, roles).map((p) => p.nama).join(', '); return x ? x + (u.approveUntil ? `, sampai ${tgl(u.approveUntil)}` : '') : '–'; };
 
 export function Users() {
   const { user, toast, can, go } = useApp();
@@ -25,6 +29,7 @@ export function Users() {
       await col.log('akun', r.id, r.nama, 'peran', L(old.roles), L(r.roles));
       await col.log('akun', r.id, r.nama, 'izin tambahan', L((old.extraPerms || []).map(permName)), L((r.extraPerms || []).map(permName)));
       await col.log('akun', r.id, r.nama, 'izin dicabut', L((old.revokedPerms || []).map(permName)), L((r.revokedPerms || []).map(permName)));
+      await col.log('akun', r.id, r.nama, 'boleh menyetujui', wewenang(old, roles), wewenang(r, roles));
       await col.log('akun', r.id, r.nama, 'aktif', old.aktif ? 'ya' : 'tidak', r.aktif ? 'ya' : 'tidak');
       if (old.pin !== r.pin) await col.log('akun', r.id, r.nama, 'PIN', '****', '**** (diganti)');
     } else await col.log('akun', r.id, r.nama, 'dibuat', null, L(r.roles));
@@ -35,11 +40,12 @@ export function Users() {
     <div className="page">
       <div className="page-h"><h1>Karyawan &amp; izin</h1><div className="row">{user.isOwner && <More items={[{ label: 'Serahkan kepemilikan', onClick: () => setHandover(true) }]} />}<TopButton primary label="Tambah akun" short="Akun" icon="plus" onClick={() => setEd({ nama: '', pin: '', roles: ['kasir'], extraPerms: [], revokedPerms: [], isOwner: false, aktif: true })} /></div></div>
       <div className="scroll"><table>
-        <thead><tr><th>Nama</th><th className="nl">Peran</th><th className="nl">Izin khusus</th><th className="mv">Status</th><th></th></tr></thead>
+        <thead><tr><th>Nama</th><th className="nl">Peran</th><th className="nl">Izin khusus</th><th>Boleh menyetujui</th><th className="mv">Status</th><th></th></tr></thead>
         <tbody>{users.map((u) => <tr key={u.id}>
           <td>{u.nama}</td>
           <td>{u.isOwner ? <Badge tone="blue">Pemilik</Badge> : u.roles.map((r: string) => <Badge key={r}>{roles.find((x) => x.kode === r)?.nama || r}</Badge>)}</td>
           <td className="small">{u.extraPerms.map((p: string) => <div key={p}>+ {permName(p)}</div>)}{u.revokedPerms.map((p: string) => <div key={p} className="err">− {permName(p)}</div>)}</td>
+          <td className="small">{u.isOwner ? 'Semua' : wewenang(u, roles)}</td>
           <td>{u.aktif ? <Badge tone="green">Aktif</Badge> : <Badge>Nonaktif</Badge>}</td>
           <td><RowActions title={u.nama} items={[...(!u.isOwner ? [{ label: 'Ubah', onClick: () => setEd(JSON.parse(JSON.stringify(u))) }] : []), ...(can('log.view') ? [{ label: 'Aktivitas', onClick: () => go('log/' + u.id) }] : [])]} /></td>
         </tr>)}</tbody>
@@ -54,6 +60,9 @@ export function Users() {
 }
 
 function EditUser({ ed, setEd, roles, onSave }: any) {
+  const { user } = useApp();
+  const boleh = new Set(bisaSetuju(ed, roles).map((p) => p.kode));
+  const toggleSetuju = (k: string) => setEd({ ...ed, approvePerms: boleh.has(k) ? [...boleh].filter((x) => x !== k) : [...boleh, k] });
   const base = effectivePerms({ ...ed, extraPerms: [], revokedPerms: [] }, roles);
   const eff = effectivePerms(ed, roles);
   const toggle = (k: string) => {
@@ -76,6 +85,10 @@ function EditUser({ ed, setEd, roles, onSave }: any) {
         const on = eff.has(p.kode), changed = on !== base.has(p.kode);
         return <label key={p.kode} className={'check' + (changed ? ' changed' : '')}><input type="checkbox" checked={on} onChange={() => toggle(p.kode)} /> {p.nama}{changed && <Badge tone={on ? 'blue' : 'red'}>{on ? 'tambahan' : 'dicabut'}</Badge>}</label>;
       })}</div>
+      {user.isOwner && <fieldset className="wen"><legend>Boleh menyetujui permintaan karyawan lain</legend>
+        <div className="perm-grid">{APPROVABLE.map((p) => <label key={p.kode} className="check"><input type="checkbox" checked={boleh.has(p.kode)} onChange={() => toggleSetuju(p.kode)} /> {p.nama}</label>)}</div>
+        {boleh.size > 0 && <label>Sampai tanggal<input type="date" value={ed.approveUntil || ''} onChange={(e) => setEd({ ...ed, approvePerms: [...boleh], approveUntil: e.target.value || null })} /><small className="muted">Kosong berarti seterusnya</small></label>}
+      </fieldset>}
       <label className="check"><input type="checkbox" checked={ed.aktif} onChange={(e) => setEd({ ...ed, aktif: e.target.checked })} /> Akun aktif</label>
       <div className="row end"><button className="ghost" onClick={() => setEd(null)}>Batal</button><button className="primary" onClick={onSave}>Simpan</button></div>
     </Modal>

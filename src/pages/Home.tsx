@@ -109,7 +109,7 @@ export function Home() {
     ['kasir', 'kasir', 'Mulai jualan', 'Pilih obat, lalu Bayar', can('sale.create')],
     ['pembelian', 'masuk', 'Barang masuk', 'Saat barang datang', can('purchase.create')],
     ['produk', 'barang', 'Cek stok & harga', 'Sisa stok dan harga jual', can('product.manage') || can('price.change')],
-    ['opname', 'hitung', 'Hitung stok', 'Cocokkan dengan isi rak', can('stock.opname')],
+    ['opname', 'hitung', 'Stock opname', 'Cocokkan dengan isi rak', can('stock.opname')],
     ['utang', 'utang', 'Bayar utang', 'Yang belum lunas', can('payable.pay')],
     ['laporan', 'laporan', 'Lihat laporan', 'Penjualan dan untung', can('report.view')],
   ];
@@ -123,13 +123,13 @@ export function Home() {
       </div>
       <h2>Hari ini</h2>
       <div className="today">
-        <div><span>Uang masuk dari jualan</span><b className="big-num">{rp(total)}</b><small>{ok.length} transaksi</small></div>
-        <div><span>Perkiraan untung</span><b className="big-num">{rp(laba)}</b><small>setelah modal barang</small></div>
-        <div><span>Utang ke distributor</span><b className="big-num">{rp(sisaUtang)}</b><small>{utang.length} faktur belum lunas</small></div>
+        {can('report.view') && <div><span>Uang masuk dari jualan</span><b className="big-num">{rp(total)}</b><small>{ok.length} transaksi</small></div>}
+        {can('report.view') && <div><span>Perkiraan untung</span><b className="big-num">{rp(laba)}</b><small>setelah modal barang</small></div>}
+        {can('payable.pay') && <div><span>Utang ke distributor</span><b className="big-num">{rp(sisaUtang)}</b><small>{utang.length} faktur belum lunas</small></div>}
       </div>
       <TodayOwner />
       <h2>Perlu diperhatikan</h2>
-      <Attention />
+      <Attention showUtang={can('payable.pay')} />
     </div>
   );
 }

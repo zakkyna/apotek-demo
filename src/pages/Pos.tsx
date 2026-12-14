@@ -1,13 +1,17 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ambilPersetujuan } from '../lib/izin';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, put } from '../db';
-import { useApp, actorOf, Modal, MoneyInput, Badge, Icon, Gol, TopButton, More, useMobile } from '../ui';
+import { db, store } from '../db';
+import { useApp, actorOf, Modal, MoneyInput, Icon, Gol, TopButton } from '../ui';
+import { ScanBox } from '../scanner';
 import { rp, num, ymd, tgl, daysUntil } from '../lib/fmt';
+import { codesOf, findMember, findUnit, normCode, sepertiKode } from '../lib/scan';
 import { priceCart, promoActive, type CartLine } from '../lib/pricing';
 import { createSale, METODE, logActivity } from '../lib/core';
 import { currentShift, ensureShift, setOpeningCash, closeShift } from '../lib/fraud';
 import { jam } from '../lib/fmt';
 import { ReceiptModal, usePrinter } from './Receipt';
+import { KodeBaru } from './BarangForm';
 
 export function useCatalog() {
   const products = useLiveQuery(() => db.products.filter((p) => p.aktif).toArray(), []) || [];
@@ -118,29 +122,60 @@ function QtyInput({ value, onCommit }: { value: number; onCommit: (n: number) =>
   return <input inputMode="numeric" value={t} onChange={(e) => setT(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} aria-label="Jumlah" />;
 }
 
+/** Belanjaan disimpan per akun, jadi tidak hilang saat halaman dimuat ulang atau kasir keluar sebentar menunggu izin. */
+/** Diskon yang sedang dimintakan izin, supaya bisa langsung dipakai begitu disetujui. */
+type Diminta = { pid: string | null; d: number; why: string; kunci: string } | null;
+type Simpanan = { cart: CartLine[]; memberId: string | null; memberCara: string | null; manualPromo: string | null; diskonManual: number; alasanDiskon: string; approver: { id: string; nama: string } | null; diminta: Diminta };
+const KOSONG: Simpanan = { cart: [], memberId: null, memberCara: null, manualPromo: null, diskonManual: 0, alasanDiskon: '', approver: null, diminta: null };
+const bacaSimpanan = (uid: string): Simpanan => { try { return { ...KOSONG, ...JSON.parse(store.get('belanja:' + uid) || '{}') }; } catch { return KOSONG; } };
+const isiCart = (c: CartLine[]) => c.map((l) => `${l.key}x${l.qty}`).sort().join(',');
+
+/** Ambil dari tanggal kedaluwarsa mana saja, hanya ditunjukkan bila barangnya punya lebih dari satu tanggal. */
+function ambilDari(lines: CartLine[], cat: any): Record<string, { ed: string; pcs: number }[]> {
+  const today = ymd(Date.now()), sisa: Record<string, number> = {}, out: Record<string, { ed: string; pcs: number }[]> = {};
+  for (const l of lines) {
+    const bs = (cat.byProd[l.productId] || []).filter((b: any) => b.ed >= today);
+    if (new Set(bs.map((b: any) => b.ed)).size < 2) continue;
+    let need = l.qty * l.isiPcs; const r: { ed: string; pcs: number }[] = [];
+    for (const b of bs) {
+      const ada = sisa[b.id] ?? b.qtyPcs, t = Math.min(need, ada); if (t <= 0) continue;
+      sisa[b.id] = ada - t; need -= t;
+      const x = r.find((y) => y.ed === b.ed); if (x) x.pcs += t; else r.push({ ed: b.ed, pcs: t });
+    }
+    out[l.key] = r;
+  }
+  return out;
+}
+
 function PosMain({ shift, ingatkan }: { shift: any; ingatkan: boolean }) {
-  const { user, can, approve, toast } = useApp();
+  const { user, can, approve, toast, settings } = useApp();
   const cat = useCatalog();
   const promos = useLiveQuery(() => db.promos.toArray(), []) || [];
   const members = useLiveQuery(() => db.members.toArray(), []) || [];
   const mtypes = useLiveQuery(() => db.memberTypes.toArray(), []) || [];
   const [q, setQ] = useState('');
-  const [cart, setCart] = useState<CartLine[]>([]);
-  const [memberId, setMemberId] = useState<string | null>(null);
-  const [manualPromo, setManualPromo] = useState<string | null>(null);
-  const [diskonManual, setDiskonManual] = useState(0);
-  const [approver, setApprover] = useState<any>(null);
+  const awal = useMemo(() => bacaSimpanan(user.id), [user.id]);
+  const [cart, setCart] = useState<CartLine[]>(awal.cart);
+  const [memberId, setMemberId] = useState<string | null>(awal.memberId);
+  const [memberCara, setMemberCara] = useState<string | null>(awal.memberCara);
+  const [manualPromo, setManualPromo] = useState<string | null>(awal.manualPromo);
+  const [diskonManual, setDiskonManual] = useState(awal.diskonManual);
+  const [alasanDiskon, setAlasanDiskon] = useState(awal.alasanDiskon);
+  const [approver, setApprover] = useState<any>(awal.approver);
+  const [diminta, setDiminta] = useState<Diminta>(awal.diminta);
   const [pay, setPay] = useState(false);
   const [done, setDone] = useState<any>(null);
   const [memberPick, setMemberPick] = useState(false);
   const [discDlg, setDiscDlg] = useState(false);
-  const [cam, setCam] = useState(false);
-  const [check, setCheck] = useState<any>(null);
+  const [kode, setKode] = useState('');
   const [showCart, setShowCart] = useState(false);
   const [removal, setRemoval] = useState<Removal | null>(null);
   const [closing, setClosing] = useState(false);
   const [opening, setOpening] = useState(false);
-  const m = useMobile();
+  useEffect(() => { store.set('belanja:' + user.id, JSON.stringify({ cart, memberId, memberCara, manualPromo, diskonManual, alasanDiskon, approver: approver ? { id: approver.id, nama: approver.nama } : null, diminta })); }, [cart, memberId, memberCara, manualPromo, diskonManual, alasanDiskon, approver, diminta]);
+  // Transaksi berdiskon yang struknya belum diberikan ditagih lagi, walau aplikasinya sempat ditutup.
+  const tertunda = useLiveQuery(() => db.sales.where('createdAt').above(Date.now() - 2 * 86400000).filter((x) => x.kasirId === user.id && x.strukWajib && x.status === 'selesai' && !(x.cetak > 0) && !x.cetakBrowser && !x.tanpaStruk).first(), [user.id]);
+  useEffect(() => { if (tertunda && !done) setDone(tertunda); }, [tertunda?.id]);
   const inp = useRef<HTMLInputElement>(null);
 
   const member = members.find((m) => m.id === memberId);
@@ -152,11 +187,35 @@ function PosMain({ shift, ingatkan }: { shift: any; ingatkan: boolean }) {
     return l.net - share < cat.cost(l.productId, l.qty * l.isiPcs);
   });
 
+  const ambil = ambilDari(cart, cat);
+  const minHuruf = settings.kasirMinHuruf ?? 3;
+  const cukup = q.trim().length >= minHuruf;
   const results = useMemo(() => {
     const s = q.trim().toLowerCase();
-    const list = s ? cat.products.filter((p) => p.nama.toLowerCase().includes(s) || p.sku.toLowerCase().includes(s) || cat.unitsOf(p.id).some((u) => u.barcode === s)) : cat.products;
+    if (s.length < minHuruf) return [];
+    const n = normCode(s).toLowerCase();
+    const list = s ? cat.products.filter((p) => p.nama.toLowerCase().includes(s) || (p.sku || '').toLowerCase().includes(s) || cat.unitsOf(p.id).some((u) => codesOf(u).some((c) => normCode(c).toLowerCase() === n))) : cat.products;
     return list.slice(0, 40);
-  }, [q, cat]);
+  }, [q, cat, minHuruf]);
+  const angka = sepertiKode(q);
+
+  // Izin diskon hanya untuk isi belanjaan yang disetujui. Begitu isinya berubah, diskonnya gugur.
+  const isiAwal = useRef(isiCart(cart));
+  useEffect(() => {
+    const k = isiCart(cart);
+    if (k === isiAwal.current) return;
+    isiAwal.current = k;
+    if (manualPromo || diskonManual) { setManualPromo(null); setDiskonManual(0); setAlasanDiskon(''); if (cart.length) toast('Belanjaan berubah, diskon dihapus', 'err'); }
+    setApprover(null);
+  }, [cart]);
+
+  const pasangDiskon = (pid: string | null, d: number, why: string, a: any) => { setApprover(a); setManualPromo(pid); setDiskonManual(d); setAlasanDiskon(why); setDiminta(null); setDiscDlg(false); };
+  // Disetujui setelah kasir menutup jendela izin: diskonnya langsung terpasang, asal belanjaannya masih sama.
+  const setuju = useLiveQuery(() => (diminta ? db.requests.where('dariId').equals(user.id).filter((r) => r.status === 'disetujui' && r.kunci === diminta.kunci && !r.dipakaiAt).first() : undefined), [diminta?.kunci, user.id]);
+  useEffect(() => {
+    if (!setuju || !diminta || discDlg || !diminta.kunci.startsWith(`diskon|${isiCart(cart)}|`)) return;
+    ambilPersetujuan('sale.discount', diminta.kunci, user.id).then((a) => { if (a) { pasangDiskon(diminta.pid, diminta.d, diminta.why, a); toast(`Diskon disetujui ${a.nama}, sudah dipakai`); } });
+  }, [setuju?.id, discDlg, cart]);
 
   const add = (u: any) => {
     const p = cat.products.find((x) => x.id === u.productId);
@@ -186,23 +245,22 @@ function PosMain({ shift, ingatkan }: { shift: any; ingatkan: boolean }) {
     if (r.kind === 'kosong') reset();
     else setCart((c) => (r.toQty! <= 0 ? c.filter((x) => x.key !== r.key) : c.map((x) => (x.key === r.key ? { ...x, qty: r.toQty! } : x))));
   };
-  const scan = (code: string) => {
-    const u = cat.units.find((x) => x.barcode && x.barcode === code.trim());
-    if (u) { check ? setCheck(u) : add(u); setQ(''); return true; }
-    return false;
+  /** Enter dari keyboard, alat scan, atau hasil kamera. Kode yang tidak dikenal tetap ada di kotak supaya bisa didaftarkan. */
+  const onCode = (code: string) => {
+    const u = findUnit(code, cat.units);
+    if (u && cat.products.some((p) => p.id === u.productId)) { add(u); setQ(''); return; }
+    if (results.length === 1 && q.trim() === code) { const us = cat.unitsOf(results[0].id); if (us.length) { add(us[0]); setQ(''); } }
   };
-  const onEnter = () => {
-    if (scan(q)) return;
-    if (results.length === 1) { const us = cat.unitsOf(results[0].id); if (us.length) { add(us[0]); setQ(''); } }
-  };
-  const reset = () => { setCart([]); setMemberId(null); setManualPromo(null); setDiskonManual(0); setApprover(null); setPay(false); setShowCart(false); setTimeout(() => inp.current?.focus(), 50); };
+  const reset = () => { isiAwal.current = ''; setCart([]); setMemberId(null); setMemberCara(null); setManualPromo(null); setDiskonManual(0); setAlasanDiskon(''); setApprover(null); setPay(false); setShowCart(false); setTimeout(() => inp.current?.focus(), 50); };
 
   const openPay = async () => {
     if (!cart.length) return;
     if (belowCost.length) {
-      const a = await approve('sale.discount', `Jual ${belowCost.map((l) => l.nama).join(', ')} di bawah modal`);
-      if (!a) return;
-      setApprover(a);
+      if (!approver) {
+        const a = await approve('sale.discount', `Harga terlalu rendah: ${belowCost.map((l) => `${l.nama} ${rp(l.net)}`).join(', ')}`, `rendah|${isiCart(cart)}|${memberId || ''}`);
+        if (!a) return;
+        setApprover(a);
+      }
     }
     setPay(true);
   };
@@ -213,16 +271,11 @@ function PosMain({ shift, ingatkan }: { shift: any; ingatkan: boolean }) {
     <div className="pos">
       <section className="pos-l">
         {shift && <div className="shift-bar"><span className="small muted">Mulai {jam(shift.mulaiAt)}</span><TopButton label="Tutup shift" short="Tutup shift" onClick={() => (cart.length ? toast('Selesaikan belanjaan dulu', 'err') : setClosing(true))} /></div>}
-        {m && <More items={[{ label: 'Cek harga', onClick: () => setCheck({}) }]} />}
         {ingatkan && <button className="cash-note" onClick={() => setOpening(true)}><span>Uang awal laci belum diisi</span><b>Isi</b></button>}
-        <div className="searchbar">
-          <input ref={inp} className="search" placeholder="Scan atau ketik nama obat" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && onEnter()} aria-label="Cari obat" />
-          <button onClick={() => setCam(true)} aria-label="Scan pakai kamera"><Icon name="scan" /><span>Kamera</span></button>
-          {!m && <button className={check ? 'primary' : ''} onClick={() => setCheck(check ? null : {})}><Icon name="tag" /><span>Cek harga</span></button>}
-        </div>
-        {check && <div className="cash-note as-bar"><span>Cek harga: pilih obatnya</span><button onClick={() => setCheck(null)}>Selesai</button></div>}
-        {q && !results.length && <p className="empty"><b>"{q}" tidak ditemukan</b></p>}
-        <div className="grid">
+        <ScanBox big grab autoFocus inputRef={inp} label="Cari obat" placeholder="Scan atau ketik nama obat" value={q} onChange={setQ} onCode={onCode} />
+        {!cukup && <p className="cari-k">{q.trim() ? `Ketik ${minHuruf - q.trim().length} huruf lagi` : 'Scan barcodenya, atau ketik nama obat'}</p>}
+        {cukup && q.trim() && !results.length && <div className="empty"><b>{angka ? `Kode ${q.trim()} belum terdaftar` : `"${q.trim()}" tidak ditemukan`}</b>{angka && <button className="primary" onClick={() => setKode(q.trim())}>Daftarkan kode ini</button>}</div>}
+        {results.length > 0 && <div className="grid">
           {results.map((p) => {
             const us = cat.unitsOf(p.id);
             const st = cat.stock(p.id);
@@ -233,14 +286,14 @@ function PosMain({ shift, ingatkan }: { shift: any; ingatkan: boolean }) {
                 <div className="prod-m">{st > 0 ? <><span>Sisa {stockText(st, us)}</span>{ed && daysUntil(ed) <= 90 && <span className="warn-c">Kedaluwarsa {tgl(ed)}</span>}</> : <span>Stok habis</span>}{p.tipe === 'racikan' && <span>Racikan</span>}</div>
                 <div className="units">
                   {us.map((u) => { const n = cart.find((l) => l.key === u.id)?.qty; return (
-                    <button key={u.id} className={n ? 'in' : ''} disabled={!check && st < u.isiPcs} onClick={() => (check ? setCheck(u) : add(u))} aria-label={`${check ? 'Cek harga' : 'Tambah'} 1 ${u.nama} ${p.nama}, ${rp(u.hargaJual)}${n ? `, sudah ${n}` : ''}`}>
-                      <span>{u.nama}</span><b>{rp(u.hargaJual)}</b>{!check && <i className="add" aria-hidden="true">{n || <Icon name="plus" size={14} />}</i>}
+                    <button key={u.id} className={n ? 'in' : ''} disabled={st < u.isiPcs} onClick={() => add(u)} aria-label={`Tambah 1 ${u.nama} ${p.nama}, ${rp(u.hargaJual)}${n ? `, sudah ${n}` : ''}`}>
+                      <span>{u.nama}</span><b>{rp(u.hargaJual)}</b><i className="add" aria-hidden="true">{n || <Icon name="plus" size={14} />}</i>
                     </button>); })}
                 </div>
               </div>
             );
           })}
-        </div>
+        </div>}
       </section>
 
       <section className={'pos-r' + (showCart ? ' open' : '')}>
@@ -261,14 +314,15 @@ function PosMain({ shift, ingatkan }: { shift: any; ingatkan: boolean }) {
                 <button onClick={() => setQty(l.key, l.qty + 1)} aria-label="Tambah">+</button>
                 <span className="amt">{rp(l.net)}</span>
               </div>
+              {ambil[l.key]?.length > 0 && <small className="ambil">Ambil kedaluwarsa {ambil[l.key].map((x) => `${tgl(x.ed)}: ${stockText(x.pcs, cat.unitsOf(l.productId))}`).join(', lalu ')}</small>}
               {(l.diskonPromo > 0 || l.diskonMember > 0) && <small className="disc">{l.diskonPromo > 0 && `${l.promoNama} −${rp(l.diskonPromo)} `}{l.diskonMember > 0 && `Potongan member −${rp(l.diskonMember)}`}</small>}
             </div>
           ))}
         </div>
         <div className="cart-f">
           <div className="cart-opts">
-            <button className={member ? 'on' : ''} onClick={() => (member ? setMemberId(null) : setMemberPick(true))} >{member ? <>{member.nama}, {mtype?.diskonPersen}% <Icon name="silang" size={16} /></> : 'Pilih member'}</button>
-            <button className={manualPromo || diskonManual ? 'on' : ''} onClick={() => setDiscDlg(true)}>{manualPromo || diskonManual ? 'Diskon dipakai' : 'Beri diskon'}</button>
+            <button className={member ? 'on' : ''} onClick={() => { if (member) { setMemberId(null); setMemberCara(null); } else setMemberPick(true); }} >{member ? <>{member.nama}, {mtype?.diskonPersen}% <Icon name="silang" size={16} /></> : 'Punya member?'}</button>
+            <button className={manualPromo || diskonManual ? 'on' : ''} disabled={!cart.length} onClick={() => setDiscDlg(true)}>{manualPromo || diskonManual ? 'Diskon dipakai' : 'Beri diskon'}</button>
           </div>
           <dl className="sum">
             <dt>Harga barang</dt><dd>{rp(priced.subtotal)}</dd>
@@ -277,7 +331,7 @@ function PosMain({ shift, ingatkan }: { shift: any; ingatkan: boolean }) {
             {diskonManual > 0 && <><dt>Diskon tambahan</dt><dd>−{rp(diskonManual)}</dd></>}
             <dt className="tot">Total bayar</dt><dd className="tot">{rp(total)}</dd>
           </dl>
-          {belowCost.length > 0 && <p className="warn">Harga {belowCost.map((l) => l.nama).join(', ')} di bawah modal, perlu izin.</p>}
+          {belowCost.length > 0 && <p className="warn">Harga {belowCost.map((l) => l.nama).join(', ')} terlalu rendah, perlu izin.</p>}
           <div className="row">
             <button className="ghost" onClick={() => setRemoval({ kind: 'kosong' })} disabled={!cart.length}>Kosongkan</button>
             <button className="primary grow pay-btn" onClick={openPay} disabled={!cart.length}>Bayar {rp(total)}</button>
@@ -286,23 +340,28 @@ function PosMain({ shift, ingatkan }: { shift: any; ingatkan: boolean }) {
         </div>
       </section>
 
-      {memberPick && <MemberPicker members={members} mtypes={mtypes} onPick={(id) => { setMemberId(id); setMemberPick(false); }} onClose={() => setMemberPick(false)} />}
-      {discDlg && <DiscountDialog promos={promos.filter((p) => p.butuhIzin && promoActive(p))} current={{ manualPromo, diskonManual }} max={priced.net}
+      {memberPick && <MemberFind members={members} mtypes={mtypes} onPick={(id, cara) => { setMemberId(id); setMemberCara(cara); setMemberPick(false); }} onClose={() => setMemberPick(false)} />}
+      {discDlg && <DiscountDialog promos={promos.filter((p) => p.butuhIzin && promoActive(p))} current={{ manualPromo, diskonManual, alasanDiskon }} max={priced.net}
         onClose={() => setDiscDlg(false)}
-        onApply={async (pid, d) => {
-          if (pid || d) { const a = can('sale.discount') ? user : await approve('sale.discount', 'Beri diskon'); if (!a) return; setApprover(a); }
-          setManualPromo(pid); setDiskonManual(d); setDiscDlg(false);
+        onApply={async (pid, d, why) => {
+          if (pid || d) {
+            const nm = promos.find((p) => p.id === pid)?.nama;
+            const kunci = `diskon|${isiCart(cart)}|${pid || ''}|${d}`;
+            if (!can('sale.discount')) setDiminta({ pid, d, why, kunci });
+            const a = await approve('sale.discount', `${[nm, d ? `Potongan ${rp(d)}` : ''].filter(Boolean).join(' dan ')} untuk belanja ${rp(priced.net)}: ${cart.map((l) => `${l.qty} ${l.unitNama} ${l.nama}`).join(', ')}. Alasan: ${why}`, kunci);
+            if (!a) return;
+            pasangDiskon(pid, d, why, a);
+          } else pasangDiskon(null, 0, '', null);
         }} />}
       {pay && <PayDialog total={total} onClose={() => setPay(false)} onPay={async (metode, dibayar, ref) => {
         try {
           const sh = await ensureShift(actorOf(user));
-          const sale = await createSale({ items: priced.lines, memberId, memberNama: member?.nama, memberTypeNama: mtype?.nama, diskonManual, metodeBayar: metode, dibayar, refBayar: ref, actor: actorOf(user), approvedBy: approver && approver.id !== user.id ? actorOf(approver) : null, shiftId: sh.id });
+          const sale = await createSale({ items: priced.lines, memberId, memberNama: member?.nama, memberTypeNama: mtype?.nama, memberCara, alasanDiskon, diskonManual, metodeBayar: metode, dibayar, refBayar: ref, actor: actorOf(user), approvedBy: approver && approver.id !== user.id ? actorOf(approver) : null, shiftId: sh.id });
           reset(); setDone(sale);
         } catch (e: any) { toast(e.message, 'err'); }
       }} />}
       {done && <ReceiptModal sale={done} auto onClose={() => { setDone(null); inp.current?.focus(); }} />}
-      {cam && <CameraScan onCode={(c) => { setCam(false); if (!scan(c)) toast('Barcode tidak dikenal', 'err'); }} onClose={() => setCam(false)} />}
-      {check && check.id && <PriceCheck unit={check} cat={cat} promos={promos} mtypes={mtypes} onClose={() => setCheck({})} onAdd={(u: any) => { setCheck(null); add(u); }} />}
+      {kode && <KodeBaru code={kode} cat={cat} onClose={() => setKode('')} onDone={(u) => { setKode(''); setQ(''); if (u) add(u); else toast('Barang tersimpan. Isi stoknya dulu lewat Terima barang', 'err'); }} />}
       {removal && <RemoveDialog r={removal} cart={cart} onClose={() => setRemoval(null)} onOk={(a) => doRemoval(removal, a)} />}
       {opening && <OpeningCash onClose={() => setOpening(false)} />}
       {closing && shift && <CloseShift shift={shift} onClose={() => setClosing(false)} />}
@@ -310,25 +369,32 @@ function PosMain({ shift, ingatkan }: { shift: any; ingatkan: boolean }) {
   );
 }
 
-function MemberPicker({ members, mtypes, onPick, onClose }: any) {
+/** Member ditunjukkan pembelinya: kartu di-scan atau nomor HP lengkap disebut. Tidak ada daftar yang bisa dipilih. */
+function MemberFind({ members, mtypes, onPick, onClose }: { members: any[]; mtypes: any[]; onPick: (id: string, cara: string) => void; onClose: () => void }) {
   const [s, setS] = useState('');
-  const list = members.filter((m: any) => (m.nama + ' ' + (m.telepon || '')).toLowerCase().includes(s.toLowerCase()));
+  const [cari, setCari] = useState('');
+  const x = findMember(cari, members);
+  const t = x && mtypes.find((y) => y.id === x.memberTypeId);
+  const cek = (v: string) => setCari(v);
   return (
-    <Modal title="Pilih member" onClose={onClose}>
-      <input autoFocus placeholder="Cari nama atau nomor HP" value={s} onChange={(e) => setS(e.target.value)} />
-      <div className="list">
-        {list.map((m: any) => { const t = mtypes.find((x: any) => x.id === m.memberTypeId); return (
-          <button key={m.id} className="list-i" onClick={() => onPick(m.id)}><b>{m.nama}</b><small>{t?.nama}, diskon {t?.diskonPersen}%<br />{m.telepon}</small></button>
-        ); })}
-        {!list.length && <p className="empty"><b>Member tidak ditemukan</b></p>}
-      </div>
+    <Modal title="Member" onClose={onClose}>
+      <label>Scan kartu atau ketik nomor HP pembeli
+        <ScanBox autoFocus inputMode="tel" label="Kartu atau nomor HP member" placeholder="0812…" value={s} onChange={(v) => { setS(v); setCari(''); }} onCode={cek} />
+      </label>
+      {cari && (x ? <div className="temu"><b>{x.nama}</b><span>{t?.nama}, diskon {t?.diskonPersen}%</span></div> : <p className="err">Belum terdaftar. Pastikan nomornya lengkap.</p>)}
+      <div className="row end"><button className="ghost" onClick={onClose}>Batal</button>
+        {x ? <button className="primary" autoFocus onClick={() => onPick(x.id, x.kode && cari.trim().toUpperCase() === String(x.kode).toUpperCase() ? 'kartu' : 'nomor HP')}>Pakai</button> : <button className="primary" disabled={!s.trim()} onClick={() => cek(s)}>Cari</button>}</div>
     </Modal>
   );
 }
 
-function DiscountDialog({ promos, current, max, onApply, onClose }: any) {
+const ALASAN_DISKON = ['Pelanggan langganan', 'Beli banyak', 'Kemasan rusak', 'Hampir kedaluwarsa'];
+function DiscountDialog({ promos, current, max, onApply, onClose }: { promos: any[]; current: any; max: number; onApply: (pid: string | null, d: number, alasan: string) => void; onClose: () => void }) {
+  const { can } = useApp();
   const [pid, setPid] = useState<string | null>(current.manualPromo);
   const [d, setD] = useState<number>(current.diskonManual);
+  const [why, setWhy] = useState<string>(current.alasanDiskon || '');
+  const ada = !!(pid || d);
   return (
     <Modal title="Beri diskon" onClose={onClose}>
       {promos.length > 0 && <label>Promo
@@ -338,7 +404,10 @@ function DiscountDialog({ promos, current, max, onApply, onClose }: any) {
         </select>
       </label>}
       <label>Potongan harga (Rp)<MoneyInput value={d} onChange={(n) => setD(Math.min(n, max))} /></label>
-      <div className="row end"><button className="ghost" onClick={() => onApply(null, 0)}>Tanpa diskon</button><button className="primary" onClick={() => onApply(pid, d)}>Pakai</button></div>
+      <span className="lbl">Alasan</span>
+      <div className="chips">{ALASAN_DISKON.map((x) => <button key={x} className={why === x ? 'act' : ''} aria-pressed={why === x} onClick={() => setWhy(x)}>{x}</button>)}</div>
+      <input placeholder="Alasan lain" aria-label="Alasan lain" value={ALASAN_DISKON.includes(why) ? '' : why} onChange={(e) => setWhy(e.target.value)} />
+      <div className="row end">{(current.manualPromo || current.diskonManual > 0) && <button className="ghost" onClick={() => onApply(null, 0, '')}>Hapus diskon</button>}<button className="primary" disabled={!ada || !why.trim()} onClick={() => onApply(pid, d, why.trim())}>{can('sale.discount') ? 'Pakai' : 'Minta izin'}</button></div>
     </Modal>
   );
 }
@@ -374,72 +443,6 @@ function PayDialog({ total, onPay, onClose }: { total: number; onPay: (m: string
       )}
       <div className="row end"><button className="ghost" onClick={onClose}>Kembali</button>
         <button className="primary pay-btn grow" disabled={!ok || busy} onClick={async () => { setBusy(true); await onPay(m, m === 'tunai' ? d : total, ref); setBusy(false); }}>{busy ? 'Sebentar…' : printer ? 'Selesai & cetak struk' : 'Selesai'}</button></div>
-    </Modal>
-  );
-}
-
-function PriceCheck({ unit, cat, promos, mtypes, onClose, onAdd }: any) {
-  const { user } = useApp();
-  const p = cat.products.find((x: any) => x.id === unit.productId);
-  // Cek harga ikut tercatat: sering cek harga tanpa penjualan bisa jadi petunjuk di Pengawasan kasir.
-  useEffect(() => { if (p) logActivity(actorOf(user), 'Cek harga', p.nama); }, [unit.productId]);
-  const us = cat.unitsOf(unit.productId);
-  const line = (u: any) => ({ key: u.id, productId: u.productId, nama: p?.nama, unitNama: u.nama, isiPcs: u.isiPcs, qty: 1, hargaSatuan: u.hargaJual });
-  const now = priceCart(us.map(line), 0, promos, null);
-  const active = promos.filter((x: any) => !x.butuhIzin && promoActive(x) && (x.cakupan === 'semua' || (x.produkIds || []).includes(unit.productId)));
-  const mt = mtypes.filter((t: any) => t.aktif !== false);
-  const st = cat.stock(unit.productId);
-  return (
-    <Modal title="Cek harga" onClose={onClose} wide>
-      <h3 style={{ marginTop: 0 }}>{p?.nama}</h3>
-      <table className="keep price-tbl"><thead><tr><th>Satuan</th><th>Harga</th><th></th></tr></thead>
-        <tbody>{us.map((u: any, i: number) => { const l = now.lines[i]; return (
-          <tr key={u.id} className={u.id === unit.id ? 'hl' : ''}>
-            <td><b>{u.nama}</b><br /><small className="muted">isi {u.isiPcs} pcs</small></td>
-            <td>{l.diskonPromo > 0 ? <><s className="muted">{rp(u.hargaJual)}</s><br /><b>{rp(l.net)}</b></> : <b>{rp(u.hargaJual)}</b>}</td>
-            <td><button className="primary" disabled={st < u.isiPcs} onClick={() => onAdd(u)}>Tambah</button></td>
-          </tr>); })}</tbody></table>
-      {active.length > 0 ? active.map((x: any) => <p key={x.id} className="small"><Badge tone="green">Promo</Badge> {x.nama}, berlaku {x.mulai ? tgl(x.mulai) : 'sekarang'} sampai {x.selesai ? tgl(x.selesai) : 'dihentikan'}</p>) : null}
-      {mt.length > 0 && <>
-        <h4 style={{ margin: '14px 0 4px' }}>Harga untuk member</h4>
-        <table className="keep"><thead><tr><th>Member</th>{us.map((u: any) => <th key={u.id}>{u.nama}</th>)}</tr></thead>
-          <tbody>{mt.map((t: any) => { const pc = priceCart(us.map(line), t.diskonPersen || 0, promos, null); return <tr key={t.id}><td>{t.nama} ({t.diskonPersen}%)</td>{pc.lines.map((l: any) => <td key={l.key}>{rp(l.net)}</td>)}</tr>; })}</tbody></table>
-      </>}
-      <p className="muted small">Sisa stok {stockText(st, us)}</p>
-    </Modal>
-  );
-}
-
-export function CameraScan({ onCode, onClose }: { onCode: (c: string) => void; onClose: () => void }) {
-  const v = useRef<HTMLVideoElement>(null);
-  const [err, setErr] = useState('');
-  const [manual, setManual] = useState('');
-  useEffect(() => {
-    let stream: MediaStream | null = null, stop = false;
-    (async () => {
-      try {
-        const BD = (window as any).BarcodeDetector;
-        if (!BD) throw new Error('Kamera tidak bisa dipakai di sini. Ketik angka barcodenya.');
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-        v.current!.srcObject = stream; await v.current!.play();
-        const det = new BD({ formats: ['ean_13', 'ean_8', 'code_128', 'qr_code', 'upc_a'] });
-        const loop = async () => {
-          if (stop) return;
-          try { const r = await det.detect(v.current); if (r.length) { onCode(r[0].rawValue); return; } } catch { /* frame belum siap */ }
-          requestAnimationFrame(loop);
-        };
-        loop();
-      } catch (e: any) { setErr(/Permission|NotAllowed|policy/i.test(String(e?.name) + e?.message) ? 'Kamera belum diizinkan. Ketik angka barcodenya.' : e.message); }
-    })();
-    return () => { stop = true; stream?.getTracks().forEach((t) => t.stop()); };
-  }, []);
-  return (
-    <Modal title="Scan barcode" onClose={onClose}>
-      {!err && <video ref={v} className="cam" muted playsInline />}
-      {err && <p className="warn">{err}</p>}
-      <form className="row" onSubmit={(e) => { e.preventDefault(); manual && onCode(manual); }}>
-        <input placeholder="Ketik angka barcode" value={manual} onChange={(e) => setManual(e.target.value)} /><button className="primary">Cari</button>
-      </form>
     </Modal>
   );
 }

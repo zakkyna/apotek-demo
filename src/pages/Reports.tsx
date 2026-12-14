@@ -1,41 +1,27 @@
 import React, { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db';
-import { useApp, actorOf, useAsync, MoneyInput, Badge, Empty, Tabs, Period, More } from '../ui';
+import { useApp, actorOf, useAsync, MoneyInput, Badge, Empty, Tabs, Waktu, More } from '../ui';
 import { rp, tgl, ymd, addDays, jam } from '../lib/fmt';
 import { ACC, ACCOUNTS, accName, balances, METODE, metodeNama, addExpense } from '../lib/core';
+import { rentang } from '../lib/rentang';
 import { plFromBalances, saleProfit, saleDiscount, inRange, toCSV, download, salesCSV } from '../lib/report';
-
-type Range = 'hari' | '7' | 'bulan' | 'semua' | 'atur';
-function rangeOf(r: Range, custom: { from: string; to: string }) {
-  const t = Date.now(); const to = ymd(t);
-  if (r === 'hari') return { from: to, to };
-  if (r === '7') return { from: addDays(t, -6), to };
-  if (r === 'bulan') return { from: to.slice(0, 8) + '01', to };
-  if (r === 'atur') return custom.from <= custom.to ? custom : { from: custom.to, to: custom.from };
-  return { from: '0000-01-01', to };
-}
 
 export function Reports() {
   const { can, page, go } = useApp();
   const tab = (['jual', 'lr', 'neraca', 'jurnal', 'biaya'].includes(page.split('/')[1]) ? page.split('/')[1] : 'lr') as 'jual' | 'lr' | 'neraca' | 'jurnal' | 'biaya';
   const setTab = (k: string) => go('laporan/' + k);
-  const [r, setR] = useState<Range>('bulan');
-  const [custom, setCustom] = useState(() => ({ from: addDays(Date.now(), -29), to: ymd(Date.now()) }));
-  const { from, to } = rangeOf(r, custom);
+  const [w, setW] = useState(() => rentang('bulan'));
+  const { from, to } = w;
   const tabs: [string, string][] = [['lr', 'Untung rugi'], ['jual', 'Penjualan'], ['neraca', 'Harta & utang'], ['jurnal', 'Untuk akuntan']];
   if (can('finance.entry')) tabs.splice(2, 0, ['biaya', 'Catat biaya']);
   return (
     <div className="page">
       <div className="page-h"><div><h1>Laporan uang</h1></div></div>
       <Tabs items={tabs} value={tab} onChange={setTab} />
-      {tab !== 'neraca' && tab !== 'biaya' && <div className="row wrap range-bar">
-        <Period items={[['hari', 'Hari ini'], ['7', '7 hari'], ['bulan', 'Bulan ini'], ['semua', 'Semua'], ['atur', 'Pilih tanggal']]} value={r} onChange={setR} />
-        {r !== 'atur' && <span className="per-t">{r === 'semua' ? 'Sejak awal' : from === to ? tgl(from) : `${tgl(from).replace(/ \d{4}$/, '')} sampai ${tgl(to)}`}</span>}
-        {r === 'atur' && <div className="row dates"><label className="mini">Dari<input type="date" value={custom.from} onChange={(e) => setCustom({ ...custom, from: e.target.value })} /></label><label className="mini">Sampai<input type="date" value={custom.to} onChange={(e) => setCustom({ ...custom, to: e.target.value })} /></label></div>}
-      </div>}
+      {tab !== 'neraca' && <Waktu value={w} onChange={setW} />}
       {tab === 'jual' && <Sales from={from} to={to} />}
-      {tab === 'lr' && <ProfitLoss from={from} to={to} all={r === 'semua'} />}
+      {tab === 'lr' && <ProfitLoss from={from} to={to} all={w.k === 'semua'} />}
       {tab === 'neraca' && <Balance />}
       {tab === 'jurnal' && <Journal from={from} to={to} />}
       {tab === 'biaya' && <Expenses />}

@@ -3,6 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db, store, memoryOnly, deviceCode } from './db';
 import { effectivePerms } from './lib/perms';
 import { logActivity } from './lib/core';
+import { IzinBar } from './pages/Izin';
 import { Ctx, ApproveDialog, Icon, Cross, type AppCtx } from './ui';
 import { Login } from './pages/Login';
 import { Pos } from './pages/Pos';
@@ -31,7 +32,7 @@ const PAGES: Page[] = [
   { key: 'produk', label: 'Barang & stok', short: 'Barang', icon: 'barang', group: 'Barang', ok: (c) => c('product.manage') || c('price.change'), C: Products },
   { key: 'pembelian', label: 'Barang masuk', short: 'Masuk', icon: 'masuk', group: 'Barang', ok: (c) => c('purchase.create'), C: Purchases },
   { key: 'racikan', label: 'Racikan', short: 'Racikan', icon: 'racik', group: 'Barang', ok: (c) => c('recipe.manage') || c('recipe.produce'), C: Racikan },
-  { key: 'opname', label: 'Hitung stok', short: 'Hitung', icon: 'hitung', group: 'Barang', ok: (c) => c('stock.opname'), C: Opname },
+  { key: 'opname', label: 'Stock opname', short: 'Opname', icon: 'hitung', group: 'Barang', ok: (c) => c('stock.opname') || c('stock.adjust'), C: Opname },
   { key: 'laporan', label: 'Laporan uang', short: 'Laporan', icon: 'laporan', group: 'Uang', ok: (c) => c('report.view'), C: Reports },
   { key: 'awas', label: 'Pengawasan', short: 'Awasi', icon: 'awas', group: 'Uang', ok: (c) => c('fraud.view'), C: Watch },
   { key: 'utang', label: 'Utang ke distributor', short: 'Utang', icon: 'utang', group: 'Uang', ok: (c) => c('payable.pay'), C: Payables },
@@ -89,7 +90,7 @@ export default function App() {
   const [online, setOnline] = useState(navigator.onLine);
   const [page, setPage] = useState(() => location.hash.replace('#', '') || '');
   const [toastMsg, setToast] = useState<{ m: string; k: string } | null>(null);
-  const [appr, setAppr] = useState<{ perm: string; alasan: string; res: (u: any) => void } | null>(null);
+  const [appr, setAppr] = useState<{ perm: string; alasan: string; kunci: string; res: (u: any) => void } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const tRef = useRef<any>();
 
@@ -104,9 +105,9 @@ export default function App() {
   const can = useCallback((p: string) => perms.has(p), [perms]);
   const toast = useCallback((m: string, k: 'ok' | 'err' = 'ok') => { setToast({ m, k }); clearTimeout(tRef.current); tRef.current = setTimeout(() => setToast(null), 3500); }, []);
   const go = useCallback((p: string) => { try { location.hash = p; } catch { /* frame */ } setPage(p); setMenuOpen(false); }, []);
-  const approve = useCallback((perm: string, alasan: string) => {
+  const approve = useCallback((perm: string, alasan: string, kunci?: string) => {
     if (perms.has(perm)) return Promise.resolve(user);
-    return new Promise<any>((res) => setAppr({ perm, alasan, res }));
+    return new Promise<any>((res) => setAppr({ perm, alasan, kunci: kunci || alasan, res }));
   }, [perms, user]);
   const logout = useCallback(async () => {
     if (user) await logActivity({ id: user.id, nama: user.nama }, 'Keluar', `Perangkat ${deviceCode()}`);
@@ -138,6 +139,7 @@ export default function App() {
           <button className="ghost out-b" onClick={logout} title="Keluar dari akun ini"><Icon name="keluar" size={20} /><span className="hide-s">Keluar</span></button>
         </header>
         {!online && <div className="offline-bar" role="status"><Icon name="awan" size={26} /><div><b>Tidak ada internet</b>Tetap bisa jualan.</div></div>}
+        <IzinBar />
         {memoryOnly && <div className="notice">Data contoh hilang saat halaman ditutup.</div>}
         <div className="body">
           <nav className={'side' + (menuOpen ? ' open' : '')} aria-label="Menu utama">
@@ -155,7 +157,7 @@ export default function App() {
           <button className={menuOpen || (cur && !bottom.includes(cur)) ? 'act' : ''} aria-expanded={menuOpen} onClick={() => setMenuOpen((v) => !v)}><Icon name="lain" />Lainnya</button>
         </nav>
         {toastMsg && <div className={'toast ' + toastMsg.k} role="status">{toastMsg.m}</div>}
-        {appr && <ApproveDialog perm={appr.perm} alasan={appr.alasan} onDone={(u) => { appr.res(u); setAppr(null); }} />}
+        {appr && <ApproveDialog perm={appr.perm} alasan={appr.alasan} kunci={appr.kunci} onDone={(u) => { appr.res(u); setAppr(null); }} />}
       </div>
     </Ctx.Provider>
   );

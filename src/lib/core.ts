@@ -1,5 +1,6 @@
 import { db, put, uid, now, deviceCode, stamp } from '../db';
 import { ymd, startOfDay } from './fmt';
+import { effectivePerms, canApprove } from './perms';
 
 export type Actor = { id: string; nama: string };
 
@@ -32,7 +33,7 @@ export const METODE = [
 export const metodeNama = (k: string) => METODE.find((m) => m.kode === k)?.nama ?? k;
 const cashAcc = (metode: string) => (metode === 'tunai' ? ACC.KAS : ACC.BANK);
 
-const tx = <T,>(fn: () => Promise<T>) => db.transaction('rw', db.tables, fn);
+export const tx = <T,>(fn: () => Promise<T>) => db.transaction('rw', db.tables, fn);
 
 // ---------- Log ----------
 /** Satu perubahan nilai: label = apa yang berubah (mis. "Harga jual Paracetamol / strip"). */
@@ -127,26 +128,26 @@ export async function allocate(productId: string, pcs: number, includeExpired = 
   }
   return alloc;
 }
-async function consume(productId: string, alloc: { batchId: string; pcs: number }[], alasan: string, refType: string, refId: string, actor: Actor) {
+export async function consume(productId: string, alloc: { batchId: string; pcs: number }[], alasan: string, refType: string, refId: string, actor: Actor) {
   for (const a of alloc) {
     const b = await db.stockBatches.get(a.batchId);
     await put('stockBatches', { ...b, qtyPcs: b.qtyPcs - a.pcs });
     await put('stockMoves', { productId, batchId: a.batchId, deltaPcs: -a.pcs, alasan, refType, refId, userId: actor.id });
   }
 }
-async function restore(productId: string, alloc: { batchId: string; pcs: number }[], alasan: string, refType: string, refId: string, actor: Actor) {
+export async function restore(productId: string, alloc: { batchId: string; pcs: number }[], alasan: string, refType: string, refId: string, actor: Actor) {
   for (const a of alloc) {
     const b = await db.stockBatches.get(a.batchId);
     await put('stockBatches', { ...b, qtyPcs: b.qtyPcs + a.pcs });
     await put('stockMoves', { productId, batchId: a.batchId, deltaPcs: a.pcs, alasan, refType, refId, userId: actor.id });
   }
 }
-async function addBatch(productId: string, pcs: number, ed: string, noBatch: string | null, costPerPcs: number, sumber: string, refType: string, refId: string, actor: Actor) {
+export async function addBatch(productId: string, pcs: number, ed: string, noBatch: string | null, costPerPcs: number, sumber: string, refType: string, refId: string, actor: Actor) {
   const b = await put('stockBatches', { productId, qtyPcs: pcs, qtyAwal: pcs, ed, noBatch: noBatch || null, hargaBeliPerPcs: costPerPcs, sumber });
   await put('stockMoves', { productId, batchId: b.id, deltaPcs: pcs, alasan: sumber, refType, refId, userId: actor.id });
   return b;
 }
-const allocCost = (alloc: { pcs: number; cost: number }[]) => alloc.reduce((s, a) => s + a.pcs * a.cost, 0);
+export const allocCost = (alloc: { pcs: number; cost: number }[]) => alloc.reduce((s, a) => s + a.pcs * a.cost, 0);
 
 // ---------- Penjualan ----------
 export async function nextStrukNo() {
@@ -158,13 +159,20 @@ export async function nextStrukNo() {
   return `${code}-${yymmdd}-${String(n + 1).padStart(3, '0')}`;
 }
 
-export type CartLineIn = { productId: string; nama: string; unitNama: string; isiPcs: number; qty: number; hargaSatuan: number; diskonPromo: number; diskonMember: number; promoNama?: string };
+export type CartLineIn = { productId: string; nama: string; unitNama: string; isiPcs: number; qty: number; hargaSatuan: number; diskonPromo: number; diskonMember: number; promoNama?: string; promoId?: string };
 
 export async function createSale(input: {
   items: CartLineIn[]; memberId?: string | null; memberNama?: string | null; memberTypeNama?: string | null;
   diskonManual: number; metodeBayar: string; dibayar: number; refBayar?: string; actor: Actor; approvedBy?: Actor | null; shiftId?: string | null;
+  alasanDiskon?: string; memberCara?: string | null;
 }) {
   return tx(async () => {
+    // Diskon kasir dan promo khusus harus punya penyetuju. Diperiksa di sini juga, bukan hanya di layar.
+    const khusus = (await db.promos.bulkGet([...new Set(input.items.map((i) => i.promoId).filter(Boolean))] as string[])).some((p) => p?.butuhIzin);
+    if (input.diskonManual > 0 || khusus) {
+      const [me, by, roles] = [await db.users.get(input.actor.id), input.approvedBy ? await db.users.get(input.approvedBy.id) : null, await db.roles.toArray()];
+      if (!effectivePerms(me, roles).has('sale.discount') && !(by && canApprove(by, 'sale.discount', roles, todayYmd()))) throw new Error('Diskon ini perlu izin.');
+    }
     const saleId = uid();
     const items: any[] = [];
     let subtotal = 0, dPromo = 0, dMember = 0;
@@ -193,7 +201,10 @@ export async function createSale(input: {
       items, subtotal, diskonPromo: dPromo, diskonMember: dMember, diskonManual: manual, total, modal,
       metodeBayar: input.metodeBayar, dibayar: input.metodeBayar === 'tunai' ? input.dibayar : total,
       kembali: input.metodeBayar === 'tunai' ? input.dibayar - total : 0, refBayar: input.refBayar || null,
-      status: 'selesai', approvedBy: input.approvedBy?.nama ?? null, cetak: 0, shiftId: input.shiftId || null,
+      status: 'selesai', approvedBy: input.approvedBy?.nama ?? null, cetak: 0,
+      alasanDiskon: input.alasanDiskon || null, memberCara: input.memberCara || null,
+      // Ada potongan = pembeli wajib menerima struk, supaya potongannya benar-benar sampai ke pembeli.
+      strukWajib: dPromo + dMember + manual > 0, shiftId: input.shiftId || null,
     });
     await db.sales.put(sale);
     await postJournal('sale', saleId, `Penjualan ${sale.noStruk}`, [
@@ -271,9 +282,32 @@ export async function findDuplicateFaktur(supplierId: string, noFaktur: string) 
   if (!n || !supplierId) return null;
   return (await db.purchases.where('supplierId').equals(supplierId).toArray()).find((p) => normFaktur(p.noFaktur) === n) || null;
 }
+/** Satu barang dengan satu tanggal kedaluwarsa. qtyPcs = jumlah pasti dalam pcs; qty boleh pecahan (10 strip 2 pcs = 10,2 strip). */
+export type LotIn = { productId: string; nama: string; unitNama: string; isiPcs: number; qty: number; harga: number; ed: string; noBatch?: string; qtyPcs?: number };
+export const lotPcs = (i: LotIn) => i.qtyPcs ?? i.qty * i.isiPcs;
+export const lotNilai = (i: LotIn) => Math.round((lotPcs(i) / i.isiPcs) * i.harga);
+function checkLots(items: LotIn[]) {
+  for (const i of items) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(i.ed || '')) throw new Error(`Tanggal kedaluwarsa (ED) ${i.nama} wajib diisi.`);
+    if (!Number.isInteger(lotPcs(i)) || lotPcs(i) <= 0) throw new Error(`Isi jumlah ${i.nama}.`);
+  }
+}
+/** Stok yang sudah ada di rak tapi belum tercatat (tanpa faktur). Nilainya masuk sebagai modal pemilik. */
+export async function addStock(items: LotIn[], actor: Actor, approvedBy?: Actor | null) {
+  return tx(async () => {
+    if (!items.length) throw new Error('Pilih barangnya.');
+    checkLots(items);
+    const id = uid();
+    for (const i of items) await addBatch(i.productId, lotPcs(i), i.ed, i.noBatch || null, i.harga / i.isiPcs, 'stok awal', 'stock', id, actor);
+    const total = items.reduce((s, i) => s + lotNilai(i), 0);
+    await postJournal('stock', id, 'Stok yang sudah ada', [{ akun: ACC.PERSEDIAAN, debit: total }, { akun: ACC.MODAL, kredit: total }]);
+    const ok = approvedBy && approvedBy.id !== actor.id ? { disetujuiId: approvedBy.id, disetujuiNama: approvedBy.nama } : {};
+    await logActivity(actor, 'Tambah stok tanpa faktur', items.map((i) => `${i.nama} ${lotPcs(i)} pcs, ED ${i.ed}`).join(' · '), ok);
+  });
+}
 export async function createPurchase(input: {
   supplierId: string; noFaktur: string; tglFaktur: string; metode: 'tunai' | 'tempo'; jatuhTempo?: string;
-  items: { productId: string; nama: string; unitNama: string; isiPcs: number; qty: number; harga: number; ed: string; noBatch?: string }[]; actor: Actor;
+  items: LotIn[]; actor: Actor;
   poId?: string | null; bolehGanda?: boolean;
 }) {
   return tx(async () => {
@@ -281,18 +315,19 @@ export async function createPurchase(input: {
     const ganda = await findDuplicateFaktur(input.supplierId, input.noFaktur);
     if (ganda && !input.bolehGanda) throw new Error(`Faktur ${input.noFaktur} dari distributor ini sudah pernah dicatat pada ${ganda.tglFaktur}.`);
     if (input.metode === 'tempo' && !input.jatuhTempo) throw new Error('Isi tanggal jatuh tempo.');
-    for (const i of input.items) if (!i.ed) throw new Error(`Tanggal kedaluwarsa (ED) ${i.nama} wajib diisi.`);
+    checkLots(input.items);
     const id = uid();
-    const total = input.items.reduce((s, i) => s + i.qty * i.harga, 0);
+    const total = input.items.reduce((s, i) => s + lotNilai(i), 0);
     // Bandingkan harga beli dengan faktur terakhir untuk barang + satuan yang sama.
     const before = (await db.purchases.toArray()).sort((a, b) => (a.tglFaktur === b.tglFaktur ? a.createdAt - b.createdAt : a.tglFaktur < b.tglFaktur ? -1 : 1));
     const harga: Change[] = [];
     for (const i of input.items) {
       let last: any = null;
       for (const p of before) for (const it of p.items || []) if (it.productId === i.productId && it.unitNama === i.unitNama) last = it;
-      if (last && last.harga !== i.harga) { const c = await logChange(input.actor, 'harga beli', i.productId, `${i.nama} / ${i.unitNama}`, 'hargaBeli', last.harga, i.harga); if (c) harga.push(c); }
+      const dup = input.items.slice(0, input.items.indexOf(i)).some((x) => x.productId === i.productId && x.unitNama === i.unitNama && x.harga === i.harga);
+      if (!dup && last && last.harga !== i.harga) { const c = await logChange(input.actor, 'harga beli', i.productId, `${i.nama} / ${i.unitNama}`, 'hargaBeli', last.harga, i.harga); if (c) harga.push(c); }
     }
-    for (const i of input.items) await addBatch(i.productId, i.qty * i.isiPcs, i.ed, i.noBatch || null, i.harga / i.isiPcs, 'pembelian', 'purchase', id, input.actor);
+    for (const i of input.items) await addBatch(i.productId, lotPcs(i), i.ed, i.noBatch || null, i.harga / i.isiPcs, 'pembelian', 'purchase', id, input.actor);
     const sup = await db.suppliers.get(input.supplierId);
     const p = await put('purchases', {
       id, supplierId: input.supplierId, supplierNama: sup?.nama, noFaktur: input.noFaktur, tglFaktur: input.tglFaktur, items: input.items, total,

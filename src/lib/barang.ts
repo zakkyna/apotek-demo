@@ -1,0 +1,131 @@
+/* Data induk barang: satu barang hanya tercatat sekali. Stok ditambahkan ke barang yang sudah ada. */
+import { db, put, uid } from '../db';
+import { changeCollector, logActivity, tx, type Actor } from './core';
+import { codesOf, normCode } from './scan';
+
+/** Bentuk nama untuk dibandingkan: "Paracetamol 500mg  Tablet" sama dengan "paracetamol 500 mg tablet". Koma desimal dijaga. */
+export const normNama = (s: string) => String(s || '').toLowerCase().replace(/(\d)[.,](?=\d)/g, '$1koma').replace(/[^a-z0-9]/g, '');
+
+export class BarangGanda extends Error { constructor(public produk: any, m: string) { super(m); } }
+
+export async function findDuplicate(p: { id?: string | null; nama?: string; sku?: string }, units: any[] = []) {
+  const all = (await db.products.toArray()).filter((x) => x.id !== p.id);
+  const n = normNama(p.nama || '');
+  const a = n && all.find((x) => normNama(x.nama) === n);
+  if (a) return { produk: a, sebab: `${a.nama} sudah ada di daftar.` };
+  const sku = String(p.sku || '').trim().toLowerCase();
+  const b = sku && all.find((x) => String(x.sku || '').toLowerCase() === sku);
+  if (b) return { produk: b, sebab: `Kode ${p.sku} sudah dipakai ${b.nama}.` };
+  const kode = units.flatMap(codesOf).map(normCode).filter(Boolean);
+  if (kode.length) for (const u of await db.productUnits.toArray()) {
+    if (u.productId === p.id) continue;
+    const c = codesOf(u).map(normCode).find((x) => kode.includes(x));
+    const pr = c && all.find((x) => x.id === u.productId);
+    if (pr) return { produk: pr, sebab: `Barcode ${c} sudah dipakai ${pr.nama}.` };
+  }
+  return null;
+}
+
+/** Barang yang namanya mirip, supaya orang memilih yang sudah ada sebelum membuat baru. */
+export function similar(nama: string, products: any[], n = 3) {
+  const w = String(nama || '').toLowerCase().split(/[^a-z0-9]+/).filter((x) => x.length >= 3 && !/^\d/.test(x) && !['tablet', 'kapsul', 'sirup', 'botol', 'strip', 'box'].includes(x));
+  if (!w.length) return [];
+  return products.filter((p) => w.some((x) => p.nama.toLowerCase().includes(x))).slice(0, n);
+}
+
+async function nextSku() {
+  const n = (await db.products.toArray()).map((p) => Number(/^BRG-(\d+)$/.exec(p.sku || '')?.[1] || 0));
+  return `BRG-${String(Math.max(0, ...n) + 1).padStart(3, '0')}`;
+}
+
+const U = (u: any) => ({ ...u, nama: String(u.nama || '').trim(), isiPcs: Number(u.isiPcs) || 0, barcode: u.barcode ? String(u.barcode).trim() : null });
+
+/** Simpan barang baru atau perubahan barang. Menolak barang yang sudah ada. */
+export async function saveProduct(prod: any, unitsIn: any[], actor: Actor, approver?: Actor | null) {
+  return tx(async () => {
+    const nama = String(prod.nama || '').trim().replace(/\s+/g, ' ');
+    if (!nama) throw new Error('Isi nama barang');
+    const units = unitsIn.map(U);
+    if (!units.some((u) => u.isiPcs === 1)) throw new Error('Tambahkan satuan terkecil yang isinya 1');
+    if (units.some((u) => !u.nama || !Number.isInteger(u.isiPcs) || u.isiPcs < 1)) throw new Error('Lengkapi nama dan isi tiap satuan');
+    if (new Set(units.map((u) => u.nama.toLowerCase())).size !== units.length) throw new Error('Nama satuan tidak boleh sama');
+    const kode = units.flatMap(codesOf).map(normCode);
+    if (new Set(kode).size !== kode.length) throw new Error('Satu barcode hanya untuk satu satuan');
+    const dup = await findDuplicate({ id: prod.id, nama, sku: prod.sku }, units);
+    if (dup) throw new BarangGanda(dup.produk, dup.sebab);
+    const old = prod.id ? await db.products.get(prod.id) : null;
+    const orig = prod.id ? await db.productUnits.where('productId').equals(prod.id).toArray() : [];
+    const harga = changeCollector(actor), lain = changeCollector(actor);
+    const { _x, ...bersih } = prod;
+    const saved = await put('products', { ...bersih, id: prod.id || uid(), nama, sku: String(prod.sku || '').trim() || (await nextSku()), minStok: Number(prod.minStok) || 0 });
+    if (old) for (const k of ['nama', 'sku', 'golongan', 'minStok', 'aktif']) await lain.log('produk', saved.id, saved.nama, k, old[k], saved[k]);
+    else await lain.log('produk', saved.id, saved.nama, 'dibuat', null, saved.nama);
+    for (const u of units) {
+      const o = orig.find((x) => x.id === u.id);
+      const rec = await put('productUnits', { ...u, productId: saved.id });
+      if (o) {
+        await harga.log('harga', rec.id, `${saved.nama} / ${rec.nama}`, 'hargaJual', o.hargaJual, rec.hargaJual);
+        await lain.log('satuan', rec.id, `${saved.nama} / ${rec.nama}`, 'isiPcs', o.isiPcs, rec.isiPcs);
+        await lain.log('satuan', rec.id, `${saved.nama} / ${rec.nama}`, 'barcode', codesOf(o).join(', '), codesOf(rec).join(', '));
+      } else await lain.log('satuan', rec.id, `${saved.nama} / ${rec.nama}`, 'dibuat', null, `${rec.isiPcs} pcs @ ${rec.hargaJual}`);
+    }
+    for (const o of orig) if (!units.find((u) => u.id === o.id)) { await db.productUnits.delete(o.id); await lain.log('satuan', o.id, `${saved.nama} / ${o.nama}`, 'dihapus', o.nama, null); }
+    const ok = approver && approver.id !== actor.id ? { disetujuiId: approver.id, disetujuiNama: approver.nama } : {};
+    if (harga.list.length) await logActivity(actor, 'Ubah harga jual', `${saved.nama} · ${harga.list.length} satuan`, { perubahan: harga.list, ...ok });
+    if (!old || lain.list.length) await logActivity(actor, old ? 'Ubah produk' : 'Tambah produk', saved.nama, { perubahan: lain.list, ...(old ? {} : ok) });
+    return saved;
+  });
+}
+
+/** Daftarkan kode hasil scan ke satuan barang yang sudah ada, supaya scan berikutnya langsung ketemu. */
+export async function linkBarcode(unitId: string, code: string, actor: Actor, approver?: Actor | null) {
+  return tx(async () => {
+    const c = normCode(code);
+    const u = await db.productUnits.get(unitId);
+    if (!c || !u) throw new Error('Barcode kosong');
+    const dup = await findDuplicate({ id: null }, [{ barcode: c }]);
+    if (dup) throw new BarangGanda(dup.produk, dup.sebab);
+    const rec = await put('productUnits', u.barcode ? { ...u, barcodeLain: [...(u.barcodeLain || []), c] } : { ...u, barcode: c });
+    const p = await db.products.get(u.productId);
+    const col = changeCollector(actor);
+    await col.log('satuan', u.id, `${p?.nama} / ${u.nama}`, 'barcode', codesOf(u).join(', '), codesOf(rec).join(', '));
+    await logActivity(actor, 'Daftarkan barcode', `${p?.nama} / ${u.nama} · ${c}`, { perubahan: col.list, ...(approver && approver.id !== actor.id ? { disetujuiId: approver.id, disetujuiNama: approver.nama } : {}) });
+    return rec;
+  });
+}
+
+// ---------- Racikan ----------
+export type Bahan = { productId: string; nama: string; unitNama: string; qty: number; qtyPcs: number };
+export type RacikanIn = { id?: string | null; productId?: string | null; nama: string; satuanHasil: string; hasilPerResep: number; biayaRacik: number; komponen: Bahan[]; hargaJual: number };
+
+/** Simpan racikan: nama, isi, dan harga jual. Stok bahan maupun stok racikan tidak berubah. */
+export async function saveRacikan(r: RacikanIn, actor: Actor, approver?: Actor | null) {
+  return tx(async () => {
+    const nama = String(r.nama || '').trim().replace(/\s+/g, ' ');
+    if (!nama) throw new Error('Isi nama racikan');
+    if (!r.komponen.length || r.komponen.some((k) => !k.productId || !(k.qtyPcs > 0))) throw new Error('Lengkapi isi racikannya');
+    if (new Set(r.komponen.map((k) => k.productId)).size !== r.komponen.length) throw new Error('Ada obat yang dimasukkan dua kali');
+    if (!(r.hargaJual > 0)) throw new Error('Isi harga jual');
+    if (!(r.hasilPerResep >= 1)) throw new Error('Isi sekali buat jadi berapa');
+    const old = r.id ? await db.recipes.get(r.id) : null;
+    const pid = old?.productId || null;
+    const dup = await findDuplicate({ id: pid, nama });
+    if (dup) throw new BarangGanda(dup.produk, dup.sebab);
+    const satuan = r.satuanHasil.trim() || 'bungkus';
+    let p = pid ? await db.products.get(pid) : null;
+    if (!p) {
+      const n = await db.products.where('tipe').equals('racikan').count();
+      p = await put('products', { sku: `RAC-${String(n + 1).padStart(3, '0')}`, nama, tipe: 'racikan', golongan: 'Racikan', minStok: 0, aktif: true });
+    } else if (p.nama !== nama) p = await put('products', { ...p, nama });
+    const u0 = (await db.productUnits.where('productId').equals(p!.id).toArray())[0];
+    const u = await put('productUnits', { ...(u0 || { productId: p!.id, isiPcs: 1, barcode: null }), nama: satuan, hargaJual: r.hargaJual });
+    const { hargaJual, ...isi } = r;
+    const saved = await put('recipes', { ...(old || {}), ...isi, id: r.id || undefined, nama, satuanHasil: satuan, productId: p!.id });
+    const col = changeCollector(actor);
+    const desc = (x: any) => (x ? `${x.komponen.map((k: any) => `${k.nama} ${k.qty} ${k.unitNama}`).join(' + ')} → ${x.hasilPerResep} ${x.satuanHasil}` : null);
+    await col.log('racikan', saved.id, nama, 'isi racikan', desc(old), desc(saved));
+    if (u0) await col.log('harga', u.id, `${nama} / ${satuan}`, 'hargaJual', u0.hargaJual, hargaJual);
+    await logActivity(actor, old ? 'Ubah racikan' : 'Tambah racikan', nama, { perubahan: col.list, ...(approver && approver.id !== actor.id ? { disetujuiId: approver.id, disetujuiNama: approver.nama } : {}) });
+    return saved;
+  });
+}

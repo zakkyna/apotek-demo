@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db';
-import { useApp, useAsync, Icon, Period } from '../ui';
-import { rp, tgl, ymd, addDays, daysUntil } from '../lib/fmt';
+import { useApp, useAsync, Icon, Waktu } from '../ui';
+import { rp, num, tgl, ymd, addDays, daysUntil } from '../lib/fmt';
 import { balances } from '../lib/core';
 import { buyCfg } from '../lib/buy';
-import { PERIODS, periodOf, kpi, change, dailySeries, hourly, payMix, topProducts, plFromBalances, byGroup, monthly } from '../lib/report';
+import { periodFrom, kpi, change, dailySeries, hourly, payMix, topProducts, plFromBalances, byGroup, monthly } from '../lib/report';
 import { metodeNama } from '../lib/core';
+import { rentang } from '../lib/rentang';
 import { usePrinter } from './Receipt';
 import { TodayOwner, Attention, hariIni } from './Home';
 import { SalesChart, HourChart, HBars, StackBar, Delta, rpShort } from '../charts';
@@ -14,8 +15,8 @@ import { SalesChart, HourChart, HBars, StackBar, Delta, rpShort } from '../chart
 /** Beranda pemilik: yang perlu ditindak hari ini di atas, lalu angka, grafik, dan kesehatan usaha. */
 export function Owner() {
   const { settings, go } = useApp();
-  const [pk, setPk] = useState('30');
-  const p = periodOf(pk);
+  const [w, setW] = useState(() => rentang('30'));
+  const p = periodFrom(w);
   const sales = useLiveQuery(() => db.sales.toArray(), []) || [];
   const batches = useLiveQuery(() => db.stockBatches.filter((b) => b.qtyPcs > 0).toArray(), []) || [];
   const payables = useLiveQuery(() => db.purchases.where('metode').equals('tempo').filter((x) => x.status !== 'lunas').toArray(), []) || [];
@@ -43,6 +44,9 @@ export function Owner() {
   const nilaiStok = live.reduce((a, b) => a + b.qtyPcs * (b.hargaBeliPerPcs || 0), 0);
   const nilaiEd = live.filter((b) => b.ed <= edLimit).reduce((a, b) => a + b.qtyPcs * (b.hargaBeliPerPcs || 0), 0);
   const nilaiLewat = batches.filter((b) => b.ed < today).reduce((a, b) => a + b.qtyPcs * (b.hargaBeliPerPcs || 0), 0);
+  const aktif = products.filter((x) => x.aktif), idAktif = new Set(aktif.map((x) => x.id));
+  const pcsStok = live.filter((b) => idAktif.has(b.productId)).reduce((a, b) => a + b.qtyPcs, 0);
+  const ada = new Set(live.filter((b) => idAktif.has(b.productId)).map((b) => b.productId)).size;
   const utang = payables.reduce((a, x) => a + x.total - x.terbayar, 0);
   const next = [...payables].sort((a, b) => (a.jatuhTempo < b.jatuhTempo ? -1 : 1))[0];
   const shP = shifts.filter((s) => ymd(s.tutupAt) >= p.from && ymd(s.tutupAt) <= p.to);
@@ -74,6 +78,10 @@ export function Owner() {
     <div className="page owner-page">
       <div className="hello"><h1>{hariIni()}</h1></div>
       <TodayOwner />
+      <div className="stok-r">
+        <button onClick={() => go('produk')}><span>Jenis barang</span><b>{num(aktif.length)}</b><small>{ada < aktif.length ? `${num(aktif.length - ada)} sedang habis` : 'semua ada stoknya'}</small></button>
+        <button onClick={() => go('produk')}><span>Total stok</span><b>{num(pcsStok)} <em>pcs</em></b><small>senilai {rp(nilaiStok)}</small></button>
+      </div>
 
       {!hideSetup && nDone < steps.length && <section className="setup" aria-label="Langkah awal">
         <div className="setup-h"><span>Persiapan apotek, {nDone} dari {steps.length} selesai. Berikutnya: <b>{steps[iNext].t.toLowerCase()}</b></span>
@@ -93,11 +101,11 @@ export function Owner() {
       </Attention>
 
       <div className="page-h stats-h">
-        <div><h2>Perkembangan usaha</h2><p className="page-sub">{tgl(p.from)} sampai {tgl(p.to)}</p></div>
-        <Period items={PERIODS as any} value={pk} onChange={setPk} />
+        <div><h2>Perkembangan usaha</h2></div>
+        <Waktu value={w} onChange={setW} tanpa={['semua']} />
       </div>
       <div className="kpis">
-        <div className="kpi"><span>Penjualan</span><b>{rp(k.omzet)}</b><Delta v={change(k.omzet, kp.omzet)} /><small>dibanding {p.days} hari sebelumnya</small></div>
+        <div className="kpi"><span>Penjualan</span><b>{rp(k.omzet)}</b><Delta v={change(k.omzet, kp.omzet)} /><small>dibanding {p.days === 1 ? 'kemarin' : `${p.days} hari sebelumnya`}</small></div>
         <div className="kpi"><span>Untung kotor</span><b>{rp(k.laba)}</b><Delta v={change(k.laba, kp.laba)} /><small>setelah modal barang</small></div>
         <div className="kpi"><span>{pl.laba < 0 ? 'Rugi' : 'Untung bersih'}</span><b className={pl.laba < 0 ? 'neg' : ''}>{rp(pl.laba)}</b><Delta v={change(pl.laba, plPrev.laba)} /><small>setelah biaya {rpShort(pl.beban)}</small></div>
         <div className="kpi"><span>Transaksi</span><b>{k.n.toLocaleString('id-ID')}</b><Delta v={change(k.n, kp.n)} /><small>rata-rata {rp(k.rata)} per struk</small></div>

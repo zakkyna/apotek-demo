@@ -1,12 +1,12 @@
 import { db, put, setClock } from './db';
 import { DEFAULT_ROLES } from './lib/perms';
 import { createPurchaseOrder, setPOStatus } from './lib/buy';
-import { ACCOUNTS, saveOpname, stockOf, createPurchase, payPayable, addExpense, produceRecipe, createSale, recipeEstimate, logChange, logActivity, METODE, todayYmd } from './lib/core';
+import { ACCOUNTS, ean13, saveOpname, stockOf, createPurchase, payPayable, addExpense, produceRecipe, createSale, recipeEstimate, logChange, logActivity, METODE, todayYmd } from './lib/core';
 import { priceCart } from './lib/pricing';
 import { openShift, closeShift, expectedCash, submitReport } from './lib/fraud';
 import { ymd, DAY, startOfDay } from './lib/fmt';
 
-const U = (productId: string, nama: string, isiPcs: number, hargaJual: number, barcode: string | null = null) => ({ id: `${productId}-${nama}`, productId, nama, isiPcs, hargaJual, barcode });
+const U = (productId: string, nama: string, isiPcs: number, hargaJual: number, barcode: string | null = null) => ({ id: `${productId}-${nama}`, productId, nama, isiPcs, hargaJual, barcode: barcode && ean13(barcode.slice(0, 12)) });
 
 const PRODUCTS = [
   { id: 'p-para', sku: 'OBT-001', nama: 'Paracetamol 500 mg tablet', golongan: 'Bebas', minStok: 100, units: [['pcs', 1, 1000, '8990000000011'], ['strip', 10, 8000, '8990000000028'], ['box', 100, 75000, null]] },
@@ -32,7 +32,7 @@ export async function seedIfEmpty() {
 }
 
 /** Naikkan angka ini setiap data contoh berubah, supaya demo lama ikut memakai data contoh terbaru. */
-export const DEMO_SEED_VERSION = 5;
+export const DEMO_SEED_VERSION = 6;
 
 /** Khusus mode demo: data contoh dari versi lama diganti data contoh terbaru. */
 export async function refreshOldDemo() {
@@ -55,7 +55,7 @@ async function seed() {
   for (const a of ACCOUNTS) await put('accounts', { id: a.kode, ...a });
   for (const r of DEFAULT_ROLES) await put('roles', r);
   await put('users', { id: 'u-owner', nama: 'Rina', username: 'rina', pin: '9999', roles: [], extraPerms: [], revokedPerms: [], isOwner: true, aktif: true });
-  await put('users', { id: 'u-dimas', nama: 'Dimas', username: 'dimas', pin: '2222', roles: ['apoteker'], extraPerms: [], revokedPerms: [], isOwner: false, aktif: true });
+  await put('users', { id: 'u-dimas', nama: 'Dimas', username: 'dimas', pin: '2222', roles: ['apoteker'], extraPerms: [], revokedPerms: [], approvePerms: ['sale.discount', 'sale.return', 'product.manage', 'stock.adjust'], isOwner: false, aktif: true });
   await put('users', { id: 'u-sari', nama: 'Sari', username: 'sari', pin: '1111', roles: ['kasir'], extraPerms: [], revokedPerms: [], isOwner: false, aktif: true });
   await put('users', { id: 'u-andi', nama: 'Andi', username: 'andi', pin: '3333', roles: ['kasir', 'apoteker'], extraPerms: [], revokedPerms: ['purchase.create'], isOwner: false, aktif: true });
 
@@ -71,10 +71,10 @@ async function seed() {
   await put('memberTypes', { id: 'mt-faskes', nama: 'Mitra Faskes', diskonPersen: 10, aktif: true });
   await put('memberTypes', { id: 'mt-karyawan', nama: 'Karyawan', diskonPersen: 5, aktif: true });
   await put('memberTypes', { id: 'mt-lansia', nama: 'Lansia', diskonPersen: 3, aktif: true });
-  await put('members', { id: 'm-klinik', nama: 'Klinik Pratama Contoh', telepon: '0812-1111-0001', memberTypeId: 'mt-faskes' });
-  await put('members', { id: 'm-bidan', nama: 'Praktik Bidan Contoh', telepon: '0812-1111-0002', memberTypeId: 'mt-faskes' });
-  await put('members', { id: 'm-budi', nama: 'Budi Santoso', telepon: '0812-1111-0003', memberTypeId: 'mt-lansia' });
-  await put('members', { id: 'm-siti', nama: 'Siti Aminah', telepon: '0812-1111-0004', memberTypeId: 'mt-karyawan' });
+  await put('members', { id: 'm-klinik', kode: 'MBR-KLN7Q2', nama: 'Klinik Pratama Contoh', telepon: '0812-1111-0001', memberTypeId: 'mt-faskes' });
+  await put('members', { id: 'm-bidan', kode: 'MBR-BDN4X8', nama: 'Praktik Bidan Contoh', telepon: '0812-1111-0002', memberTypeId: 'mt-faskes' });
+  await put('members', { id: 'm-budi', kode: 'MBR-BDS3R6', nama: 'Budi Santoso', telepon: '0812-1111-0003', memberTypeId: 'mt-lansia' });
+  await put('members', { id: 'm-siti', kode: 'MBR-STA9W5', nama: 'Siti Aminah', telepon: '0812-1111-0004', memberTypeId: 'mt-karyawan' });
 
   const dd = (n: number) => ymd(today + n * DAY);
   await put('promos', { id: 'pr-vitc', nama: 'Promo Vitamin C 10%', tipe: 'persen', nilai: 10, cakupan: 'produk', produkIds: ['p-vitc'], mulai: dd(-10), selesai: dd(20), bolehGabungMember: true, butuhIzin: false, aktif: true });
@@ -229,7 +229,13 @@ async function seed() {
   } finally {
     setClock(null);
   }
-  // harga racikan default dari resep
+  // Antasida sengaja punya dua tanggal kedaluwarsa, supaya kelihatan mana yang dijual lebih dulu.
+  setClock(at(-1, 11));
+  await createPurchase({ supplierId: 's-mitra', noFaktur: 'MF/XII/0512', tglFaktur: dd(-1), metode: 'tunai', actor: owner, items: [{ ...it('p-anta', 'strip', 10, 3, 3500, 740, 'ANT1228'), ed: '2028-12-20' }, { ...it('p-anta', 'strip', 10, 10.2, 3500, 330, 'ANT1127'), ed: '2027-11-12', qtyPcs: 102 }] });
+  setClock(null);
+  // Transaksi contoh dianggap sudah menerima struk, kecuali yang memang dicontohkan tanpa struk.
+  for (const s of await db.sales.toArray()) if (!s.tanpaStruk) await put('sales', { ...s, cetak: 1 });
+  // harga racikan default
   const r = await db.recipes.get('r-rac-a');
   const est = await recipeEstimate(r, 1);
   const unit = await db.productUnits.get('p-rac-a-bungkus');

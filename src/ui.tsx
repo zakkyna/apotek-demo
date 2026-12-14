@@ -1,14 +1,18 @@
 import React, { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from './db';
-import { effectivePerms, permName } from './lib/perms';
+import { permName } from './lib/perms';
 import { logActivity } from './lib/core';
+import { approversOf, askApproval, cancelRequest, ambilPersetujuan } from './lib/izin';
+import { PILIHAN, rentang, teksRentang, type Rentang } from './lib/rentang';
 
 export type AppCtx = {
   user: any; perms: Set<string>; roles: any[]; settings: any; online: boolean;
   can: (p: string) => boolean;
-  /** Minta izin: kalau akun sekarang tidak punya, minta PIN akun lain yang punya. Hasil = akun penyetuju atau null. */
-  approve: (perm: string, alasan: string) => Promise<any | null>;
+  /** Minta izin: lewat permintaan ke yang berwenang, atau PIN-nya. Hasil = akun penyetuju atau null.
+   *  kunci = tanda tindakan yang sama persis; persetujuan yang datang belakangan hanya berlaku untuk kunci itu. */
+  approve: (perm: string, alasan: string, kunci?: string) => Promise<any | null>;
   toast: (msg: string, kind?: 'ok' | 'err') => void;
   go: (page: string) => void;
   logout: () => void;
@@ -38,36 +42,61 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
   );
 }
 
-export function ApproveDialog({ perm, alasan, onDone }: { perm: string; alasan: string; onDone: (u: any | null) => void }) {
-  const [users, setUsers] = useState<any[]>([]);
-  const [roles, setRoles] = useState<any[]>([]);
+const daftar = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} atau ${xs[xs.length - 1]}`);
+
+/** Dua jalan minta izin: kirim permintaan dan tunggu disetujui dari layar lain, atau PIN langsung di sini. */
+export function ApproveDialog({ perm, alasan, kunci, onDone }: { perm: string; alasan: string; kunci: string; onDone: (u: any | null) => void }) {
+  const { user } = useApp();
+  const [users, setUsers] = useState<any[] | null>(null);
+  const [cara, setCara] = useState<'kirim' | 'pin'>('kirim');
   const [uid, setUid] = useState('');
   const [pin, setPin] = useState('');
   const [err, setErr] = useState('');
+  const [reqId, setReqId] = useState('');
+  const req = useLiveQuery(() => (reqId ? db.requests.get(reqId) : Promise.resolve(undefined)), [reqId]);
+  const selesai = useRef(false);
+  const done = (u: any | null) => { if (!selesai.current) { selesai.current = true; onDone(u); } };
   useEffect(() => {
     (async () => {
-      const rs = await db.roles.toArray();
-      const us = (await db.users.toArray()).filter((u) => u.aktif && effectivePerms(u, rs).has(perm));
-      setRoles(rs); setUsers(us); setUid(us[0]?.id ?? '');
+      // Sudah disetujui sebelumnya (mis. kasir menutup jendela ini sambil menunggu): langsung lanjut.
+      const u = await ambilPersetujuan(perm, kunci, user.id);
+      if (u) return done(u);
+      const us = await approversOf(perm, user.id);
+      setUsers(us); setUid(us[0]?.id ?? '');
+      const lama = (await db.requests.where('dariId').equals(user.id).toArray()).find((r) => r.status === 'menunggu' && r.perm === perm && r.kunci === kunci);
+      if (lama) setReqId(lama.id);
     })();
-  }, [perm]);
+  }, [perm, kunci]);
+  useEffect(() => { if (req?.status === 'disetujui') ambilPersetujuan(perm, kunci, user.id).then((u) => u && done(u)); }, [req?.status]);
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const u = users.find((x) => x.id === uid);
+    const u = users?.find((x) => x.id === uid);
     if (!u || u.pin !== pin) { setErr('PIN salah'); return; }
-    await logActivity({ id: u.id, nama: u.nama }, 'Persetujuan', `${permName(perm)} · ${alasan}`);
-    onDone(u);
+    if (reqId) await cancelRequest(reqId);
+    await logActivity({ id: u.id, nama: u.nama }, 'Persetujuan', `${user.nama} · ${permName(perm)} · ${alasan}`);
+    done(u);
   };
+  if (!users) return null;
+  const nama = daftar(users.map((u) => u.nama.split(' ')[0]));
   const contoh = demoPin(users.find((x) => x.id === uid));
+  const tunggu = req?.status === 'menunggu';
   return (
-    <Modal title="Perlu izin" onClose={() => onDone(null)}>
-      <form onSubmit={submit} className="stack-f">
-        <p>{alasan}</p>
-        <label>Minta izin ke<select value={uid} onChange={(e) => setUid(e.target.value)}>{users.map((u) => <option key={u.id} value={u.id}>{u.nama}</option>)}</select></label>
-        <label>PIN<input type="password" inputMode="numeric" autoFocus value={pin} onChange={(e) => { setPin(e.target.value); setErr(''); }} /></label>
+    <Modal title="Perlu izin" onClose={() => done(null)}>
+      <p className="izin-t">{alasan}</p>
+      {!users.length ? <p className="warn">Belum ada yang diberi wewenang menyetujui ini.</p> : cara === 'kirim' ? <>
+        {req?.status === 'ditolak' && <p className="err">Ditolak {req.olehNama}</p>}
+        {tunggu ? <div className="tunggu" role="status"><i /><div><b>Menunggu {nama}</b><span className="muted small">{kunci.startsWith('diskon|') ? 'Boleh ditutup. Begitu disetujui, diskonnya langsung dipakai.' : 'Boleh ditutup. Kalau sudah disetujui, ulangi langkah ini.'}</span></div></div>
+          : <button className="primary big-b" onClick={async () => setReqId((await askApproval(perm, alasan, kunci, actorOf(user))).id)}>Kirim permintaan ke {nama}</button>}
+        <div className="row end">
+          {tunggu && <button className="ghost" onClick={async () => { await cancelRequest(reqId); done(null); }}>Batalkan permintaan</button>}
+          <button onClick={() => setCara('pin')}>Pakai PIN di sini</button>
+        </div>
+      </> : <form onSubmit={submit} className="stack-f">
+        {users.length > 1 && <label>Siapa yang mengizinkan<select value={uid} onChange={(e) => setUid(e.target.value)}>{users.map((u) => <option key={u.id} value={u.id}>{u.nama}</option>)}</select></label>}
+        <label>PIN {users.length === 1 ? users[0].nama : ''}<input type="password" inputMode="numeric" autoFocus value={pin} onChange={(e) => { setPin(e.target.value); setErr(''); }} /></label>
         {err ? <p className="err">{err}</p> : contoh && <p className="muted small">PIN akun contoh: {contoh}</p>}
-        <div className="row end"><button type="button" className="ghost" onClick={() => onDone(null)}>Batal</button><button className="primary">Izinkan</button></div>
-      </form>
+        <div className="row end"><button type="button" className="ghost" onClick={() => setCara('kirim')}>Kembali</button><button className="primary">Izinkan</button></div>
+      </form>}
     </Modal>
   );
 }
@@ -131,31 +160,22 @@ export function RowActions({ title, items }: { title: string; items: Act[] }) {
   if (!m) return <div className="actions">{items.map((x) => <button key={x.label} onClick={x.onClick}>{x.label}</button>)}</div>;
   return <><button className="row-b" onClick={() => (items.length === 1 ? items[0].onClick() : setOpen(true))}>{items.length === 1 ? items[0].label : 'Pilihan'}</button>{open && <Sheet title={title} items={items} onClose={() => setOpen(false)} />}</>;
 }
-/** Tab satu baris. Bila tidak muat, bisa digeser dan ada tanda panah di sisi yang masih ada isinya. */
+/** Pilihan bagian halaman. Semua tab berbentuk tombol dan selalu kelihatan; bila tidak muat, turun ke baris berikutnya. */
 export function Tabs({ items, value, onChange }: { items: readonly (readonly [string, string])[]; value: string; onChange: (k: any) => void }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [edge, setEdge] = useState({ l: false, r: false });
-  const look = () => { const e = ref.current; if (e) setEdge({ l: e.scrollLeft > 4, r: e.scrollLeft + e.clientWidth < e.scrollWidth - 4 }); };
-  useEffect(() => {
-    const e = ref.current; if (!e) return;
-    const a = e.querySelector<HTMLElement>('.act');
-    if (a) e.scrollLeft = a.offsetLeft - (e.clientWidth - a.offsetWidth) / 2;
-    look();
-    const ro = new ResizeObserver(look); ro.observe(e);
-    return () => ro.disconnect();
-  }, [value, items.length]);
-  const geser = (d: number) => ref.current?.scrollBy({ left: d * ref.current.clientWidth * 0.7, behavior: 'smooth' });
-  return <div className={'tabs-w' + (edge.l ? ' more-l' : '') + (edge.r ? ' more-r' : '')}>
-    <div className="tabs" ref={ref} onScroll={look}>{items.map(([k, l]) => <button key={k} className={value === k ? 'act' : ''} aria-pressed={value === k} onClick={() => onChange(k)}>{l}</button>)}</div>
-    {edge.l && <button className="tab-go l" tabIndex={-1} aria-hidden="true" onClick={() => geser(-1)}><Icon name="kiri" size={18} /></button>}
-    {edge.r && <button className="tab-go r" tabIndex={-1} aria-hidden="true" onClick={() => geser(1)}><Icon name="kanan" size={18} /></button>}
-  </div>;
+  return <div className={'tabs n' + items.length} role="group" aria-label="Bagian halaman">{items.map(([k, l]) => <button key={k} className={value === k ? 'act' : ''} aria-pressed={value === k} onClick={() => onChange(k)}>{l}</button>)}</div>;
 }
-/** Pilihan periode: tombol berjajar di layar lebar, satu dropdown di HP. */
-export function Period({ items, value, onChange }: { items: readonly (readonly [string, string])[]; value: string; onChange: (k: any) => void }) {
+/** Filter waktu yang sama di semua halaman: pilihan cepat, atau dari tanggal sampai tanggal. */
+export function Waktu({ value, onChange, tanpa = [], children }: { value: Rentang; onChange: (r: Rentang) => void; tanpa?: string[]; children?: React.ReactNode }) {
   const m = useMobile();
-  if (m) return <select className="period" value={value} onChange={(e) => onChange(e.target.value)} aria-label="Pilih periode">{items.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>;
-  return <div className="seg" role="group" aria-label="Pilih periode">{items.map(([k, l]) => <button key={k} className={value === k ? 'act' : ''} aria-pressed={value === k} onClick={() => onChange(k)}>{l}</button>)}</div>;
+  const items = PILIHAN.filter(([k]) => !tanpa.includes(k));
+  const pilih = (k: string) => onChange(k === 'atur' ? rentang('atur', Date.now(), value.k === 'semua' ? undefined : value.from, value.k === 'semua' ? undefined : value.to) : rentang(k));
+  return <div className="waktu">
+    {m ? <select className="period" value={value.k} onChange={(e) => pilih(e.target.value)} aria-label="Pilih waktu">{items.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+      : <div className="tabs kecil" role="group" aria-label="Pilih waktu">{items.map(([k, l]) => <button key={k} className={value.k === k ? 'act' : ''} aria-pressed={value.k === k} onClick={() => pilih(k)}>{l}</button>)}</div>}
+    {value.k === 'atur' ? <div className="dates"><label className="mini">Dari<input type="date" value={value.from} max={value.to} onChange={(e) => e.target.value && onChange(rentang('atur', Date.now(), e.target.value, value.to < e.target.value ? e.target.value : value.to))} /></label><label className="mini">Sampai<input type="date" value={value.to} min={value.from} onChange={(e) => e.target.value && onChange(rentang('atur', Date.now(), value.from > e.target.value ? e.target.value : value.from, e.target.value))} /></label></div>
+      : <span className="per-t">{teksRentang(value)}</span>}
+    {children}
+  </div>;
 }
 /** Bagian halaman yang di HP bisa dilipat. */
 export function Fold({ title, open, children }: { title: string; open?: boolean; children: React.ReactNode }) {

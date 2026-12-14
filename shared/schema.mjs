@@ -41,4 +41,7 @@ export const TABLES_V3 = Object.fromEntries(Object.entries(TABLES_V2).map(([k, v
 /** Versi 4: surat pesanan ke distributor (dari saran belanja). */
 export const TABLES_V4 = { ...TABLES_V3, purchaseOrders: 'id, supplierId, status, createdAt, syncStatus' };
 
-export const TABLE_NAMES = Object.keys(TABLES_V4);
+/** Versi 5: permintaan izin dari karyawan ke pemilik atau yang diberi wewenang. */
+export const TABLES_V5 = { ...TABLES_V4, requests: 'id, status, dariId, createdAt, syncStatus' };
+
+export const TABLE_NAMES = Object.keys(TABLES_V5);
