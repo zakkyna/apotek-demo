@@ -72,6 +72,14 @@ export function SalesChart({ data, height = 280 }: { data: Day[]; height?: numbe
   );
 }
 
+/** Penjualan beberapa hari sebagai batang. Angkanya tertulis di atas batang, jadi tidak perlu diketuk. Hari terakhir = hari ini. */
+export function DayBars({ data }: { data: Day[] }) {
+  const max = Math.max(1, ...data.map((d) => d.omzet));
+  return <ol className="day-bars">{data.map((d, i) => { const ini = i === data.length - 1; return <li key={d.d} className={ini ? 'now' : ''}>
+    <div><b>{rpShort(d.omzet)}</b><i style={{ height: `calc((100% - 24px) * ${Math.max(0.01, d.omzet / max)})` }} /></div>
+    <span>{ini ? 'Hari ini' : new Date(d.d + 'T00:00:00').toLocaleDateString('id-ID', { weekday: 'short' })}</span></li>; })}</ol>;
+}
+
 /** Transaksi per jam, untuk melihat jam ramai (berguna saat mengatur jadwal kasir). */
 export function HourChart({ hours, from = 7, to = 22 }: { hours: number[]; from?: number; to?: number }) {
   const [ref, w] = useWidth<HTMLDivElement>();

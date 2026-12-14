@@ -537,8 +537,6 @@ section.card { margin: 12px 0; }
 .health button.warn-t b { color: var(--amber); } .health button.bad-t b { color: var(--accent); }
 .pl-head { margin: 4px 0 8px; }
 .print-only-show { display: none; }
-.owner-page .sec-h { margin: 28px 0 0; font: 400 1.75rem/1.2 var(--display); }
-.owner-page .stats-h { margin-top: 44px; align-items: center; } .owner-page .stats-h h2 { margin: 0; font: 400 1.75rem/1.2 var(--display); } .owner-page .stats-h .page-sub { margin-bottom: 0; }
 
 /* ---------- Hitung stok ---------- */
 .scan-msg { margin: 4px 0 12px; font-size: .9375rem; max-width: none; } .scan-msg.ok { color: var(--ok); font-weight: 600; } .scan-msg.bad { color: var(--accent); font-weight: 600; }
@@ -642,7 +640,6 @@ section.card { margin: 12px 0; }
   .tile.main { flex-direction: row; align-items: center; justify-content: flex-start; min-height: 92px; gap: 16px; } .tile.main b { font-size: 1.875rem; }
   .today { grid-template-columns: minmax(0, 1fr); } .today > div { padding: 8px 0; border-left: 0; border-bottom: 1px solid var(--line-2); display: grid; grid-template-columns: 1fr auto; align-items: center; } .today small { grid-column: 1; grid-row: 2; } .today .big-num { grid-column: 2; grid-row: 1 / 3; }
   .kpi { padding: 12px 0 8px; } .kpi:nth-child(even) { padding-left: 14px; } .kpi > b { font-size: 1.25rem; } .kpi > span { font-size: .9375rem; }
-  .owner-page .sec-h, .owner-page .stats-h h2 { font-size: 1.375rem; white-space: nowrap; } .owner-page .sec-h { margin-top: 12px; } .owner-page .stats-h { margin-top: 24px; } .owner-page .stats-h .page-sub { margin: 0; font-size: .9375rem; } .owner-page .period { min-width: 0; }
 }
 
 /* ---------- HP sempit: tabel jadi lembar, tidak ada geser ke samping ---------- */
@@ -759,8 +756,6 @@ section.card { margin: 12px 0; }
 .sel-l li { padding: 10px 0; border-top: 1px solid var(--line); } .sel-h { display: flex; align-items: flex-start; gap: 12px; } .sel-h input { width: 22px; height: 22px; min-height: 0; flex: none; margin: 1px 0 0; } .sel-e { margin-top: 2px; }
 
 /* ---------- Beranda: jumlah barang dan stok ---------- */
-.stok-r { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0 0 16px; }
-.stok-r button { flex-direction: column; align-items: flex-start; gap: 0; height: auto; padding: 12px 16px; font-weight: 400; text-align: left; white-space: normal; line-height: 1.4; } .stok-r b { font: 600 1.5rem/1.3 var(--num); } .stok-r :is(span, small) { color: var(--muted); } .stok-r em { font-style: normal; font-size: 1rem; font-weight: 400; }
 .kartu { display: flex; align-items: center; gap: 16px; } .kartu .qr { width: 132px; flex: none; background: #fff; padding: 4px; border-radius: var(--r-s); } .kartu > div { display: flex; flex-direction: column; min-width: 0; } .kartu b { font-size: 1.125rem; } .kartu code { font: 600 1rem var(--num); }
 
 @media (max-width: 860px) {
@@ -771,7 +766,7 @@ section.card { margin: 12px 0; }
 @media (max-width: 600px) {
   .satuan { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .satuan .bc { grid-column: 1 / -1; } .satuan label:nth-child(3) { grid-column: 1 / -1; }
   .lot > label:first-child { flex: 1 1 100%; } .lot .lot-j { flex: 1 1 100%; } .lot > .nb { flex: 1; } .harga-b { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .bahan { grid-template-columns: 72px minmax(0, 1fr) 44px; } .bahan b { grid-column: 1 / -1; } .stok-r { gap: 8px; } .stok-r button { padding: 10px 12px; } .stok-r b { font-size: 1.25rem; }
+  .bahan { grid-template-columns: 72px minmax(0, 1fr) 44px; } .bahan b { grid-column: 1 / -1; }
   .cakup { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cakup button { padding: 10px 12px; } .cakup button:first-child { grid-column: 1 / -1; }
 }
 
@@ -781,3 +776,23 @@ section.card { margin: 12px 0; }
   .print-only-show { display: block; } .kpi, .panel, table, .card { break-inside: avoid; } body { background: #fff; }
 }
 ::file-selector-button { font: inherit; font-weight: 600; min-height: 44px; padding: 0 16px; margin-right: 12px; border: 1px solid var(--line-2); border-radius: var(--r-m); background: var(--surface); color: var(--ink); }
+
+/* Beranda pemilik: urut dari yang paling sering berubah */
+.owner-page .today-e .in { grid-template-areas: "uang fakta"; grid-template-rows: none; }
+@media (max-width: 1100px) { .owner-page .today-e .in { grid-template-areas: "uang" "fakta"; } }
+.today-e .banding { display: block; font-size: 1rem; }
+.today-e .banding .delta { font-weight: 600; }
+.jaga { margin: 12px 0 0; padding-top: 12px; border-top: 1px solid var(--line); } .jaga b { color: var(--ink); }
+.tindak .when { width: 32px; } .tindak li.isi { padding: 0 0 8px 12px; border-left: 2px solid var(--line-2); }
+.day-bars { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; text-align: center; font-size: .9375rem; }
+.day-bars div { height: 176px; display: flex; flex-direction: column; justify-content: flex-end; border-bottom: 1px solid var(--line-2); }
+.day-bars b { font: 400 .9375rem/1.6 var(--num); color: var(--muted); white-space: nowrap; }
+.day-bars i { display: block; flex: none; background: var(--line-2); border-radius: 2px 2px 0 0; }
+.day-bars span { display: block; padding-top: 6px; color: var(--muted); white-space: nowrap; }
+.day-bars .now i { background: var(--c1); } .day-bars .now :is(b, span) { color: var(--ink); font-weight: 600; }
+.bulan { margin: 0; } .bulan > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 16px; align-items: baseline; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.bulan dt { color: var(--muted); } .bulan dd { margin: 0; text-align: right; } .bulan dd:nth-of-type(1) { font: 600 1.25rem/1.4 var(--num); } .bulan dd:nth-of-type(2) { grid-column: 1 / -1; font-size: .9375rem; }
+@media (max-width: 600px) {
+  .baru-saja li:nth-child(n+4) { display: none; } .baru-saja li:nth-child(3) { border-bottom: 0; }
+  .day-bars { gap: 4px; font-size: .8125rem; } .day-bars b { font-size: .8125rem; } .day-bars div { height: 136px; }
+}

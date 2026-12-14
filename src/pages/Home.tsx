@@ -26,8 +26,8 @@ function useToday() {
   return { today, t0, sales, ok: sales.filter((s) => s.status !== 'void') };
 }
 
-/** Ringkasan kasir hari ini untuk pemilik: omzet, uang laci, laporan pelanggan, hapus barang. */
-export function TodayOwner() {
+/** Ringkasan kasir hari ini untuk pengawas yang bukan pemilik: omzet, uang laci, laporan pelanggan, hapus barang. */
+function TodayOwner() {
   const { go, can } = useApp();
   const { t0, sales, ok } = useToday();
   const own = useLiveQuery(async () => {
@@ -56,25 +56,46 @@ export function TodayOwner() {
   </section>;
 }
 
-/** Hal yang perlu ditindak: utang minggu ini, stok hampir habis, obat mendekati kedaluwarsa. */
-export function Attention({ showUtang = true, children }: { showUtang?: boolean; children?: React.ReactNode }) {
-  const { user, go, can, settings, toast } = useApp();
+/** Hal yang perlu ditindak: utang minggu ini, stok hampir habis, obat mendekati kedaluwarsa. Dipakai beranda pemilik dan karyawan. */
+export function usePerhatian() {
+  const { settings } = useApp();
   const cat = useCatalog();
-  const bc = buyCfg(settings);
-  const edHari = bc.edBulan * 30;
+  const edHari = buyCfg(settings).edBulan * 30;
+  const utang = useLiveQuery(() => db.purchases.where('metode').equals('tempo').filter((p) => p.status !== 'lunas').toArray(), []) || [];
+  const low = cat.products.filter((p) => cat.stock(p.id) < (p.minStok || 0));
+  const ed = cat.products.flatMap((p) => (cat.byProd[p.id] || []).filter((b) => daysUntil(b.ed) <= edHari).map((b) => ({ p, b, d: daysUntil(b.ed) }))).sort((a, b) => a.d - b.d);
+  const due = utang.filter((p) => daysUntil(p.jatuhTempo) <= 7).sort((a, b) => (a.jatuhTempo < b.jatuhTempo ? -1 : 1));
+  return { cat, utang, low, ed, due };
+}
+
+/** Daftar obat mendekati kedaluwarsa, dengan pilihan promo atau kembalikan ke distributor. */
+export function DaftarEd({ cat, ed }: Pick<ReturnType<typeof usePerhatian>, 'cat' | 'ed'>) {
+  const { user, go, can, toast } = useApp();
   const [retur, setRetur] = useState<any>(null);
   const asal = useLiveQuery(async () => {
     const mv = await db.stockMoves.filter((m) => m.refType === 'purchase').toArray();
     const ps = Object.fromEntries((await db.purchases.toArray()).map((p) => [p.id, p]));
     return Object.fromEntries(mv.map((m) => [m.batchId, ps[m.refId]?.supplierNama || '']));
   }, []) || {};
-  const utang = useLiveQuery(() => db.purchases.where('metode').equals('tempo').filter((p) => p.status !== 'lunas').toArray(), []) || [];
-  const low = cat.products.filter((p) => cat.stock(p.id) < (p.minStok || 0));
-  const ed = cat.products.flatMap((p) => (cat.byProd[p.id] || []).filter((b) => daysUntil(b.ed) <= edHari).map((b) => ({ p, b, d: daysUntil(b.ed) }))).sort((a, b) => a.d - b.d);
-  const due = utang.filter((p) => daysUntil(p.jatuhTempo) <= 7).sort((a, b) => (a.jatuhTempo < b.jatuhTempo ? -1 : 1));
   return <>
+    {ed.slice(0, 8).map(({ p, b, d }) => <div key={b.id} className="watch-row"><span className="grow">{p.nama}
+            <div className="muted small">{stockText(b.qtyPcs, cat.unitsOf(p.id))}, {tgl(b.ed)}{asal[b.id] ? `, dari ${asal[b.id]}` : ''}</div>
+            {d < 0 && <div className="err small">Jangan dijual</div>}
+            {b.rencana === 'retur' ? <div className="small"><Badge tone="blue">Akan dikembalikan ke {asal[b.id] || 'distributor'}</Badge></div> : <div className="wr-act">
+              {d >= 0 && can('promo.manage') && <button onClick={() => go('member/promo')}>Buat promo</button>}
+              {can('purchase.create') && <button onClick={() => setRetur({ p, b })}>Kembalikan ke distributor</button>}
+            </div>}</span><Badge tone={d < 0 ? 'red' : d <= 30 ? 'amber' : 'blue'}>{d < 0 ? 'Sudah lewat' : `${d} hari lagi`}</Badge></div>)}
+    {ed.length > 8 && <p className="muted small">dan {ed.length - 8} lainnya</p>}
+    {retur && <Confirm title="Kembalikan ke distributor?" text={`${retur.p.nama}, ${retur.b.qtyPcs} pcs, kedaluwarsa ${tgl(retur.b.ed)}. Ini hanya penanda, stok belum berkurang.`} yesLabel="Tandai" onNo={() => setRetur(null)} onYes={async () => { const { p, b } = retur; setRetur(null); await put('stockBatches', { ...b, rencana: 'retur' }); await logActivity(actorOf(user), 'Rencana retur ke PBF', `${p.nama} · batch ${b.noBatch || '-'} · ${b.qtyPcs} pcs · ED ${b.ed}`); toast('Sudah ditandai'); }} />}
+  </>;
+}
+
+/** Kartu perhatian di beranda karyawan. */
+function Attention({ showUtang }: { showUtang: boolean }) {
+  const { go, can } = useApp();
+  const { cat, low, ed, due } = usePerhatian();
+  return (
       <div className="cols ledger" id="perhatian">
-        {children}
         {showUtang && <section className="card">
           <div className="row"><h3 className="grow">Utang minggu ini</h3>{can('payable.pay') && due.length > 0 && <button className="ghost" onClick={() => go('utang')}>Bayar</button>}</div>
           {!due.length ? <p className="ok-line"><Icon name="cek" size={20} />Tidak ada</p> : due.map((p) => <div key={p.id} className="watch-row"><span className="grow">{p.supplierNama}<div className="muted small">{rp(p.total - p.terbayar)}, bayar sebelum {tgl(p.jatuhTempo)}</div></span>{dueBadge(p)}</div>)}
@@ -85,18 +106,10 @@ export function Attention({ showUtang = true, children }: { showUtang?: boolean;
         </section>
         <section className="card">
           <h3>Segera kedaluwarsa</h3>
-          {!ed.length ? <p className="ok-line"><Icon name="cek" size={20} />Tidak ada</p> : ed.slice(0, 8).map(({ p, b, d }) => <div key={b.id} className="watch-row"><span className="grow">{p.nama}
-            <div className="muted small">{stockText(b.qtyPcs, cat.unitsOf(p.id))}, {tgl(b.ed)}{asal[b.id] ? `, dari ${asal[b.id]}` : ''}</div>
-            {d < 0 && <div className="err small">Jangan dijual</div>}
-            {b.rencana === 'retur' ? <div className="small"><Badge tone="blue">Akan dikembalikan ke {asal[b.id] || 'distributor'}</Badge></div> : <div className="wr-act">
-              {d >= 0 && can('promo.manage') && <button onClick={() => go('member/promo')}>Buat promo</button>}
-              {can('purchase.create') && <button onClick={() => setRetur({ p, b })}>Kembalikan ke distributor</button>}
-            </div>}</span><Badge tone={d < 0 ? 'red' : d <= 30 ? 'amber' : 'blue'}>{d < 0 ? 'Sudah lewat' : `${d} hari lagi`}</Badge></div>)}
-          {ed.length > 8 && <p className="muted small">dan {ed.length - 8} lainnya</p>}
+          {!ed.length ? <p className="ok-line"><Icon name="cek" size={20} />Tidak ada</p> : <DaftarEd cat={cat} ed={ed} />}
         </section>
       </div>
-      {retur && <Confirm title="Kembalikan ke distributor?" text={`${retur.p.nama}, ${retur.b.qtyPcs} pcs, kedaluwarsa ${tgl(retur.b.ed)}. Ini hanya penanda, stok belum berkurang.`} yesLabel="Tandai" onNo={() => setRetur(null)} onYes={async () => { const { p, b } = retur; setRetur(null); await put('stockBatches', { ...b, rencana: 'retur' }); await logActivity(actorOf(user), 'Rencana retur ke PBF', `${p.nama} · batch ${b.noBatch || '-'} · ${b.qtyPcs} pcs · ED ${b.ed}`); toast('Sudah ditandai'); }} />}
-  </>;
+  );
 }
 
 /** Beranda karyawan: pintasan kerja, angka hari ini, dan hal yang perlu diperhatikan. */
