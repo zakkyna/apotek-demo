@@ -45,7 +45,7 @@ export const APPROVABLE: { kode: string; nama: string }[] = [
   { kode: 'sale.return', nama: 'Barang dikembalikan' },
   { kode: 'price.change', nama: 'Perubahan harga jual' },
   { kode: 'product.manage', nama: 'Data barang dan barcode' },
-  { kode: 'stock.adjust', nama: 'Hasil hitung stok dan stok tanpa faktur' },
+  { kode: 'stock.adjust', nama: 'Hasil stock opname dan stok tanpa faktur' },
 ];
 /**
  * Siapa yang boleh menyetujui permintaan orang lain: pemilik, atau karyawan yang diberi wewenang pemilik

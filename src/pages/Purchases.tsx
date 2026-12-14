@@ -50,7 +50,8 @@ export function Purchases() {
 
 function PriceHistory({ purchases }: { purchases: any[] }) {
   const cat = useCatalog();
-  const [pid, setPid] = useState(cat.products[0]?.id || '');
+  const [pilih, setPid] = useState('');
+  const pid = pilih || cat.products.find((p) => p.tipe !== 'racikan')?.id || '';
   const rows = purchases.flatMap((p) => p.items.filter((i: any) => i.productId === pid).map((i: any) => ({ ...i, tgl: p.tglFaktur, pbf: p.supplierNama, perPcs: i.harga / i.isiPcs })));
   const best = rows.length ? Math.min(...rows.map((r) => r.perPcs)) : 0;
   return (

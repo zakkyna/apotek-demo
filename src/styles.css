@@ -341,7 +341,7 @@ section.card { margin: 12px 0; }
 .cash-note b { text-decoration: underline; text-underline-offset: 3px; }
 .shift-open h2 { margin: 0; font: 400 1.75rem/1.15 var(--display); }
 .search { min-height: 56px; font-size: 18px; flex: 1; border-color: var(--ink); }
-.grid { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); margin-top: 8px; }
+.grid { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); margin-top: 8px; }
 /* Satu obat = satu muka laci */
 .card.prod { display: flex; flex-direction: column; padding: 14px 0 0; border: 0; border-radius: var(--r-s); min-width: 0; overflow: hidden; }
 .prod-h { display: flex; align-items: flex-start; gap: 8px; padding: 0 14px; }
@@ -630,7 +630,7 @@ section.card { margin: 12px 0; }
   table.nohead.cards td::before { display: none; } table.nohead.cards td:not(.ti) { margin-left: auto; order: 2; }
   table.kvt.cards td:not(.ti) { flex: 1 1 100%; text-align: right; padding: 3px 0; } table.kvt.cards td::before { float: left; max-width: 48%; text-align: left; }
   .card .row.wrap > label:not(.check) { flex: 1 1 140px; } .card .row:has(> label:not(.check)) { align-items: flex-end; } .card .row:has(> label:not(.check)) > button { margin-bottom: 8px; } .card > h4:first-child { margin-top: 0; }
-  .kpis-4 .kpi.kpi:first-child, .kpis-4.none .kpi.kpi:nth-child(n+3) { display: none; } .kpis-4 .kpi.kpi:nth-child(2) { border-top: 0; } .filters > input.grow { flex: 1 1 50%; } .filters > select:nth-child(2):last-child { flex: 1 1 110px; } table.cards .small { font-weight: 400; } .page > .row.wrap:not(.filters):not(.range-bar) > select { width: auto; flex: 0 1 132px; } table.small th { padding: 4px 8px 8px 0; }
+  .kpis-4 .kpi.kpi:first-child, .kpis-4.none .kpi.kpi:nth-child(n+3) { display: none; } .kpis-4 .kpi.kpi:nth-child(2) { border-top: 0; } .filters > .grow { flex: 1 1 100%; } .filters > select:nth-child(2):last-child { flex: 1 1 110px; } table.cards .small { font-weight: 400; } .page > .row.wrap:not(.filters):not(.range-bar) > select { width: auto; flex: 0 1 132px; } table.small th { padding: 4px 8px 8px 0; }
   /* Kartu angka jadi daftar satu kolom */
   .kpis { grid-template-columns: minmax(0, 1fr); margin: 4px 0 12px; } .kpis-8 .kpi.kpi:nth-child(n+4) { display: none; } .kpis .kpi.kpi { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; align-items: center; padding: 9px 0; border-left: 0; border-top: 1px solid var(--line-2); } .kpis .kpi.kpi:first-child { border-top: 0; } .kpi > b { grid-column: 2; grid-row: 1 / 3; text-align: right; } .kpi > small { grid-column: 1; line-height: 1.3; } .kpi > span { align-self: end; } .kpi > span:only-of-type:nth-last-child(2) { align-self: center; grid-row: 1 / 3; }
   .cols:has(> .card > .big-num) { gap: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-l); margin: 4px 0 12px; } .cols > .card:has(> .big-num) { border: 0; border-radius: 0; background: none; padding: 10px 14px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; align-items: center; } .cols > .card:has(> .big-num) + .card { border-top: 1px solid var(--line); }
@@ -648,13 +648,13 @@ section.card { margin: 12px 0; }
 
 /* Judul halaman sudah ada di bar atas. Hanya di layar, bukan saat dicetak. */
 @media screen and (max-width: 860px) {
-  .page-h h1 { display: none; } .page-h:has(h1):not(:has(.row, .tabs-w)) { display: none; }
+  .page-h h1 { display: none; } .page-h:has(h1):not(:has(.row, .tabs)) { display: none; }
 }
 
 /* ---------- Cetak laporan ---------- */
 /* ---------- Kotak cari + scan, dipakai di semua layar ---------- */
 .scanbox { display: flex; align-items: center; background: var(--surface); border: 1px solid var(--line-2); border-radius: var(--r-m); min-width: 0; }
-.scanbox input { flex: 1; min-width: 0; border: 0; background: transparent; min-height: 46px; } .scanbox input:focus-visible { outline: 0; }
+.scanbox input { font-weight: 400; flex: 1; min-width: 0; border: 0; background: transparent; min-height: 46px; } .scanbox input:focus-visible { outline: 0; }
 .scanbox:focus-within { outline: 2px solid var(--blue); outline-offset: 1px; }
 .scanbox.big { border-color: var(--ink); margin: 8px 0; } .scanbox.big input { min-height: 54px; font-size: 1.125rem; }
 .scanbox .sb-b { flex: none; min-width: 44px; min-height: 44px; padding: 0; border: 0; background: transparent; color: var(--muted); }
@@ -700,7 +700,7 @@ section.card { margin: 12px 0; }
 .terima-l { display: flex; flex-direction: column; gap: 12px; margin: 12px 0; }
 .terima { border: 1px solid var(--line-2); border-radius: var(--r-l); padding: 8px 14px 12px; scroll-margin: 80px; } .terima > .row:first-child b { font-size: 1.0625rem; }
 .harga-b { display: grid; grid-template-columns: minmax(0, 180px) minmax(0, 200px); gap: 12px; margin-bottom: 4px; }
-.lot { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; padding: 10px 0; border-top: 1px solid var(--line); } .lot > label { flex: 0 1 170px; min-width: 0; } .lot > button { margin-left: auto; }
+.lot { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; padding: 10px 0; border-top: 1px solid var(--line); } .lot > label { flex: 0 1 170px; min-width: 0; margin: 0; } .lot-j .lbl { margin-bottom: 4px; } .lot > button { margin-left: auto; }
 .jml { display: flex; flex-wrap: wrap; gap: 8px; } .jml label { display: flex; flex-direction: row; align-items: center; gap: 6px; margin: 0; } .jml input { width: 68px; text-align: center; } .jml span { color: var(--ink); }
 .terima-f { justify-content: space-between; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 10px; }
 

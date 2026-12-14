@@ -130,12 +130,12 @@ function WatchList() {
       <Waktu value={w} onChange={setW} />
       <p className="muted small">Petunjuk saja, bukan bukti kecurangan.</p>
       {!rows.length ? <Empty title="Belum ada transaksi" /> : <div className="tbl-wrap"><table className="kvt">
-        <thead><tr><th>Kasir</th><th>Transaksi</th><th>Diskon diberikan</th><th>Diskon tanpa struk</th><th>Member yang sama berulang</th><th>Transaksi berisi promo</th><th>Transaksi kecil menyusul</th><th>Belanjaan promo semua</th><th>Barang dihapus</th><th>Transaksi dibatalkan</th><th>Tanpa struk</th><th>Selisih uang laci</th><th>Laporan pelanggan</th></tr></thead>
+        <thead><tr><th>Kasir</th><th>Transaksi</th><th>Diskon diberikan</th><th>Transaksi berisi promo</th><th>Transaksi kecil menyusul</th><th>Belanjaan promo semua</th><th>Barang dihapus</th><th>Transaksi dibatalkan</th><th>Tanpa struk</th><th>Selisih uang laci</th><th>Laporan pelanggan</th></tr></thead>
         <tbody>{rows.map((x) => { const d = diskonKasir(data!.sales, x.kasirId); return <tr key={x.kasirId}>
           <td><b>{x.nama}</b></td><td>{x.transaksi}</td>
-          <td>{rp(d.nilai)}<small className="muted"> ({d.n} transaksi{d.manual ? `, ${d.manual} dengan izin` : ''})</small></td>
-          <td className={d.tanpaStruk ? 'neg' : ''}>{d.tanpaStruk}</td>
-          <td>{d.ulang ? <span className="neg">{d.ulang.nama} {d.ulang.n} kali sehari</span> : 'tidak ada'}</td>
+          <td>{rp(d.nilai)}<small className="muted"> ({d.n} transaksi{d.manual ? `, ${d.manual} dengan izin` : ''})</small>
+            {d.tanpaStruk > 0 && <small className="neg"><br />{d.tanpaStruk} tanpa struk</small>}
+            {d.ulang && <small className="neg"><br />{d.ulang.nama} {d.ulang.n} kali sehari</small>}</td>
           <td>{pct(x.porsiPromo)}{x.porsiLain !== null && <small className="muted"> (kasir lain {pct(x.porsiLain)})</small>}</td>
           <td>{x.susulan === null ? <small className="muted">belum diatur</small> : x.susulan}</td>
           <td>{x.allPromo}</td><td>{x.hapus}</td><td>{x.void}</td><td>{x.tanpaStruk}</td>
