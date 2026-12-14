@@ -8,6 +8,8 @@ import { rp, ymd, daysUntil, tgl } from '../lib/fmt';
 import { useCatalog, stockText } from './Pos';
 import { dueBadge } from './Payables';
 import { Owner } from './Owner';
+import { LaciIngat, useLaci, teksTerakhir } from './Laci';
+import { KerjaBar } from './Absen';
 
 /** Beranda: pemilik (atau yang boleh lihat laporan dan pengawasan) melihat dasbor lengkap; karyawan melihat pintasan kerja. */
 export function Beranda() {
@@ -24,33 +26,32 @@ function useToday() {
   return { today, t0, sales, ok: sales.filter((s) => s.status !== 'void') };
 }
 
-/** Ringkasan kasir hari ini untuk pemilik: omzet, selisih laci, laporan pelanggan, hapus barang. */
+/** Ringkasan kasir hari ini untuk pemilik: omzet, uang laci, laporan pelanggan, hapus barang. */
 export function TodayOwner() {
   const { go, can } = useApp();
   const { t0, sales, ok } = useToday();
   const own = useLiveQuery(async () => {
     if (!can('fraud.view')) return null;
-    const [sh, rep, logs] = await Promise.all([
-      db.shifts.filter((x) => x.status === 'tutup' && x.tutupAt >= t0).toArray(),
+    const [rep, logs] = await Promise.all([
       db.reports.where('createdAt').aboveOrEqual(t0).toArray(),
       db.activityLogs.where('createdAt').aboveOrEqual(t0).toArray(),
     ]);
-    return { sh, rep, hapus: logs.filter((l) => l.aksi === 'Hapus barang di belanjaan').length };
+    return { rep, hapus: logs.filter((l) => l.aksi === 'Hapus barang di belanjaan').length };
   }, [t0, can('fraud.view')]);
+  const laci = useLaci();
   if (!own) return null;
   const total = ok.reduce((s, x) => s + x.total, 0);
-  const beda = own.sh.filter((x) => x.selisih !== 0).length;
   const baru = own.rep.filter((r) => r.status === 'baru').length;
   const tanpa = ok.filter((x) => x.tanpaStruk).length;
   return <section className="etiket today-e" aria-label="Ringkasan hari ini">
     <div className="in">
       <div className="uang"><span className="lab">Uang masuk hari ini<span className="m-only">, {hariIni()}</span></span><b className="fig">{rp(total)}</b><span className="lab">{ok.length} transaksi{sales.length - ok.length ? `, ${sales.length - ok.length} dibatalkan` : ''}</span></div>
       <dl>
-        <div><dt>Selisih uang laci</dt><dd className={own.sh.some((x) => x.selisih < 0) ? 'err' : ''}>{own.sh.length ? rp(own.sh.reduce((a, x) => a + x.selisih, 0)) : 'Belum ada'}</dd><dd className="note">{own.sh.length ? `${own.sh.length} shift ditutup, ${beda} ada selisih` : 'Belum ada shift ditutup'}</dd></div>
+        <div className="tap-r" onClick={() => go('laci')}><dt>Uang di laci seharusnya</dt><dd>{laci?.siap ? rp(laci.seharusnya) : 'Belum diisi'}</dd><dd className={'note' + (laci?.terakhir?.selisih < 0 ? ' err' : '')}>{laci?.siap ? teksTerakhir(laci.terakhir) : ''}</dd></div>
         <div><dt>Laporan pelanggan</dt><dd>{own.rep.length}</dd><dd className="note">{baru ? `${baru} belum ditangani` : 'Semua sudah ditangani'}</dd></div>
         <div><dt>Barang dihapus di kasir</dt><dd>{own.hapus}</dd><dd className="note">{tanpa ? `${tanpa} transaksi tanpa struk` : 'Semua transaksi ada struknya'}</dd></div>
       </dl>
-      {(own.rep.length > 0 || beda > 0) && <button className="go" onClick={() => go('awas')}>Buka pengawasan</button>}
+      {own.rep.length > 0 && <button className="go" onClick={() => go('awas')}>Buka pengawasan</button>}
     </div>
   </section>;
 }
@@ -116,6 +117,8 @@ export function Home() {
   return (
     <div className="page">
       <div className="hello"><h1>{hariIni()}</h1><p>Yang bertugas: {user.nama}</p></div>
+      <KerjaBar />
+      <LaciIngat />
       <div className="tiles">
         {tiles.filter((t) => t[4]).map(([k, ic, b, sm], i) => (
           <button key={k} className={'tile' + (i === 0 && k === 'kasir' ? ' main' : '')} onClick={() => go(k)}><Icon name={ic} /><span><b>{b}</b><small>{sm}</small></span></button>

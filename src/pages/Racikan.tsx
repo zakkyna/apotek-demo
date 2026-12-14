@@ -14,7 +14,7 @@ import { useCatalog, stockText } from './Pos';
 export function Racikan() {
   const { can, toast, user } = useApp();
   const cat = useCatalog();
-  const recipes = useLiveQuery(() => db.recipes.toArray(), []) || [];
+  const recipes = useLiveQuery(async () => { const arsip = new Set((await db.products.filter((p) => !p.aktif).toArray()).map((p) => p.id)); return (await db.recipes.toArray()).filter((r) => !arsip.has(r.productId)); }, []) || [];
   const [w, setW] = useState(() => rentang('30'));
   const [a, b] = batas(w);
   const productions = useLiveQuery(() => db.productions.where('createdAt').between(a, b).reverse().toArray(), [a, b]) || [];

@@ -10,6 +10,7 @@ import { metodeNama } from '../lib/core';
 import { rentang } from '../lib/rentang';
 import { usePrinter } from './Receipt';
 import { TodayOwner, Attention, hariIni } from './Home';
+import { LaciIngat } from './Laci';
 import { SalesChart, HourChart, HBars, StackBar, Delta, rpShort } from '../charts';
 
 /** Beranda pemilik: yang perlu ditindak hari ini di atas, lalu angka, grafik, dan kesehatan usaha. */
@@ -20,7 +21,7 @@ export function Owner() {
   const sales = useLiveQuery(() => db.sales.toArray(), []) || [];
   const batches = useLiveQuery(() => db.stockBatches.filter((b) => b.qtyPcs > 0).toArray(), []) || [];
   const payables = useLiveQuery(() => db.purchases.where('metode').equals('tempo').filter((x) => x.status !== 'lunas').toArray(), []) || [];
-  const shifts = useLiveQuery(() => db.shifts.filter((x) => x.status === 'tutup').toArray(), []) || [];
+  const laci = useLiveQuery(() => db.cashMoves.toArray(), []) || [];
   const products = useLiveQuery(() => db.products.toArray(), []) || [];
   const nUsers = useLiveQuery(() => db.users.count(), []) || 0;
   const openPo = useLiveQuery(() => db.purchaseOrders.filter((x) => x.status === 'draft' || x.status === 'dikirim').toArray(), []) || [];
@@ -49,8 +50,8 @@ export function Owner() {
   const ada = new Set(live.filter((b) => idAktif.has(b.productId)).map((b) => b.productId)).size;
   const utang = payables.reduce((a, x) => a + x.total - x.terbayar, 0);
   const next = [...payables].sort((a, b) => (a.jatuhTempo < b.jatuhTempo ? -1 : 1))[0];
-  const shP = shifts.filter((s) => ymd(s.tutupAt) >= p.from && ymd(s.tutupAt) <= p.to);
-  const selisihKas = shP.reduce((a, s) => a + (s.selisih || 0), 0);
+  const hitung = laci.filter((s) => s.jenis === 'hitung' && !s.diulang && ymd(s.createdAt) >= p.from && ymd(s.createdAt) <= p.to);
+  const selisihKas = hitung.reduce((a, s) => a + (s.selisih || 0), 0);
   const golOf = Object.fromEntries(products.map((x) => [x.id, x.golongan || 'Lainnya']));
   const groups = byGroup(sales, p.from, p.to, (id) => golOf[id]);
   const months = (() => { const m = monthly(sales, 6); let n = m.length; while (n > 2 && !m[n - 1].n) n--; return m.slice(0, n); })();
@@ -60,6 +61,7 @@ export function Owner() {
   const steps = [
     { done: !!(settings.namaApotek && settings.alamat), t: 'Isi nama dan alamat apotek', d: 'Tercetak di setiap struk', to: 'pengaturan' },
     { done: products.length > 0, t: 'Masukkan daftar barang', d: 'Nama, harga, dan stok', to: 'produk' },
+    { done: laci.some((m) => m.jenis === 'isi'), t: 'Isi uang laci', d: 'Cukup sekali, uang tunai di laci sekarang', to: 'laci' },
     { done: nUsers > 1, t: 'Buat akun karyawan', d: 'Satu orang satu PIN', to: 'akun' },
     { done: !!printer, t: 'Hubungkan printer struk', d: 'Bluetooth atau kabel USB', to: 'pengaturan' },
     { done: sales.length > 0, t: 'Coba jualan pertama', d: 'Pilih obat, lalu Bayar', to: 'kasir' },
@@ -77,6 +79,7 @@ export function Owner() {
   return (
     <div className="page owner-page">
       <div className="hello"><h1>{hariIni()}</h1></div>
+      <LaciIngat />
       <TodayOwner />
       <div className="stok-r">
         <button onClick={() => go('produk')}><span>Jenis barang</span><b>{num(aktif.length)}</b><small>{ada < aktif.length ? `${num(aktif.length - ada)} sedang habis` : 'semua ada stoknya'}</small></button>
@@ -153,7 +156,7 @@ export function Owner() {
           <button onClick={() => go('produk')}><span>Nilai stok di rak</span><b>{rp(nilaiStok)}</b><small>dihitung dari harga beli</small></button>
           <button onClick={() => document.getElementById('perhatian')?.scrollIntoView({ behavior: 'smooth' })} className={nilaiEd ? 'warn-t' : ''}><span>Stok hampir kedaluwarsa</span><b>{rp(nilaiEd)}</b><small>{nilaiLewat ? `${rp(nilaiLewat)} sudah kedaluwarsa` : `dalam ${buyCfg(settings).edBulan} bulan ke depan`}</small></button>
           <button onClick={() => go('utang')} className={next && daysUntil(next.jatuhTempo) < 0 ? 'bad-t' : ''}><span>Utang ke distributor</span><b>{rp(utang)}</b><small>{next ? `terdekat ${tgl(next.jatuhTempo)}, ${next.supplierNama}` : 'tidak ada utang'}</small></button>
-          <button onClick={() => go('awas')} className={selisihKas < 0 ? 'bad-t' : ''}><span>Selisih uang laci</span><b>{rp(selisihKas)}</b><small>{shP.length} shift ditutup</small></button>
+          <button onClick={() => go('laci')} className={selisihKas < 0 ? 'bad-t' : ''}><span>Selisih uang laci</span><b>{rp(selisihKas)}</b><small>{hitung.length} kali dihitung</small></button>
         </div>
       </section>
     </div>

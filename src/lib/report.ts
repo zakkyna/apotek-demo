@@ -7,16 +7,16 @@ import { findUnit } from './scan';
 import type { Rentang } from './rentang';
 import { ACC, METODE, metodeNama } from './core';
 
-export type PL = { pendapatan: number; retur: number; diskon: number; bersih: number; hpp: number; kotor: number; selisih: number; beban: number; laba: number };
+export type PL = { pendapatan: number; retur: number; diskon: number; bersih: number; hpp: number; kotor: number; selisih: number; selisihKas: number; beban: number; laba: number };
 
 /** Laba rugi dari saldo jurnal (positif = saldo debit). */
 export function plFromBalances(b: Record<string, number>): PL {
   const cr = (k: string) => -(b[k] || 0), dr = (k: string) => b[k] || 0;
   const pendapatan = cr(ACC.PENJUALAN), retur = dr(ACC.RETUR), diskon = dr(ACC.DISKON);
   const bersih = pendapatan - retur - diskon;
-  const hpp = dr(ACC.HPP), selisih = dr(ACC.SELISIH), beban = dr(ACC.BEBAN);
+  const hpp = dr(ACC.HPP), selisih = dr(ACC.SELISIH), beban = dr(ACC.BEBAN), selisihKas = dr(ACC.SELISIH_KAS);
   const kotor = bersih - hpp;
-  return { pendapatan, retur, diskon, bersih, hpp, kotor, selisih, beban, laba: kotor - selisih - beban };
+  return { pendapatan, retur, diskon, bersih, hpp, kotor, selisih, selisihKas, beban, laba: kotor - selisih - selisihKas - beban };
 }
 
 /** Laba satu transaksi: harga jual bersih dikurangi modal barang. Barang yang diretur ikut dikurangi sebanding. */

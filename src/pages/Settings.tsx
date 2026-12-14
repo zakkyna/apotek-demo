@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { deviceCode, memoryOnly } from '../db';
-import { useApp, actorOf, Confirm, Fold } from '../ui';
+import { useApp, actorOf, Confirm, Fold, Icon } from '../ui';
+import { jamKerja } from '../lib/absen';
 import { logActivity, saveSettings } from '../lib/core';
 import { connectBluetooth, connectUsb, disconnect, testPrint, support } from '../lib/printer';
 import { resetDemo } from '../seed';
@@ -35,6 +36,13 @@ function SettingsForm() {
   const setB = (k: string, v: any) => setS({ ...s, belanja: { ...b, [k]: v } });
   const BELANJA = { hariData: 'Hari data pemakaian', hariStok: 'Stok untuk berapa hari', edBulan: 'Pengingat kedaluwarsa (bulan)' };
   const saveBuy = async () => { await saveSettings({ belanja: s.belanja || {} }, actorOf(user), 'saran belanja', BELANJA); toast('Tersimpan'); };
+  const jk = s.jamKerja || [];
+  const setJk = (i: number, k: string, v: string) => setS({ ...s, jamKerja: jk.map((j: any, n: number) => (n === i ? { ...j, [k]: v } : j)) });
+  const saveJam = async () => {
+    if (jamKerja(s).length !== jk.length) return toast('Jam selesai harus setelah jam mulai', 'err');
+    const t = (x: any[]) => (x || []).map((j) => `${j.mulai}-${j.selesai}`).join(', ') || 'kosong';
+    await saveSettings({ jamKerja: jk }, actorOf(user), `jam kerja ${t(jk)}`, {}); toast('Tersimpan');
+  };
   const saveCari = async () => { await saveSettings({ kasirMinHuruf: Math.min(5, Number(s.kasirMinHuruf ?? 3)) }, actorOf(user), 'layar kasir', { kasirMinHuruf: 'Obat muncul setelah (huruf)' }); toast('Tersimpan'); };
   const save = async () => {
     if (!s.namaApotek?.trim()) return toast('Isi nama apotek', 'err');
@@ -65,6 +73,11 @@ function SettingsForm() {
       <Fold title="Layar kasir">
         <label>Daftar obat muncul setelah mengetik<select value={s.kasirMinHuruf ?? 3} onChange={(e) => setS({ ...s, kasirMinHuruf: Number(e.target.value) })}><option value={0}>Langsung tampil semua</option>{[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n} huruf</option>)}</select></label>
         <div className="row end"><button className="primary" onClick={saveCari}>Simpan</button></div>
+      </Fold>
+      <Fold title="Jam kerja">
+        <div className="jam-l">{jk.map((j: any, i: number) => <div key={i} className="jam-i"><label>Mulai<input type="time" value={j.mulai} onChange={(e) => setJk(i, 'mulai', e.target.value)} /></label><label>Selesai<input type="time" value={j.selesai} onChange={(e) => setJk(i, 'selesai', e.target.value)} /></label><button className="ghost icon" aria-label="Hapus jam kerja" onClick={() => setS({ ...s, jamKerja: jk.filter((_: any, k: number) => k !== i) })}><Icon name="silang" size={18} /></button></div>)}</div>
+        <p className="muted small">Yang lupa menekan Selesai kerja ditutup otomatis di jam selesai{jk.length ? '' : ', atau di akhir hari bila kosong'}.</p>
+        <div className="row end">{jk.length < 4 && <button onClick={() => setS({ ...s, jamKerja: [...jk, { mulai: '08:00', selesai: '16:00' }] })}>Tambah jam kerja</button>}<button className="primary" onClick={saveJam}>Simpan</button></div>
       </Fold>
       <Fold title="Saran belanja">
         <div className="form-grid">

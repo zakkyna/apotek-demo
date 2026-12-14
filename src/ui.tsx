@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db } from './db';
+import { db, put } from './db';
 import { permName } from './lib/perms';
 import { logActivity } from './lib/core';
 import { approversOf, askApproval, cancelRequest, ambilPersetujuan } from './lib/izin';
@@ -12,7 +12,7 @@ export type AppCtx = {
   can: (p: string) => boolean;
   /** Minta izin: lewat permintaan ke yang berwenang, atau PIN-nya. Hasil = akun penyetuju atau null.
    *  kunci = tanda tindakan yang sama persis; persetujuan yang datang belakangan hanya berlaku untuk kunci itu. */
-  approve: (perm: string, alasan: string, kunci?: string) => Promise<any | null>;
+  approve: (perm: string, alasan: string, kunci?: string, data?: any) => Promise<any | null>;
   toast: (msg: string, kind?: 'ok' | 'err') => void;
   go: (page: string) => void;
   logout: () => void;
@@ -45,7 +45,7 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
 const daftar = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} atau ${xs[xs.length - 1]}`);
 
 /** Dua jalan minta izin: kirim permintaan dan tunggu disetujui dari layar lain, atau PIN langsung di sini. */
-export function ApproveDialog({ perm, alasan, kunci, onDone }: { perm: string; alasan: string; kunci: string; onDone: (u: any | null) => void }) {
+export function ApproveDialog({ perm, alasan, kunci, data, onDone }: { perm: string; alasan: string; kunci: string; data?: any; onDone: (u: any | null) => void }) {
   const { user } = useApp();
   const [users, setUsers] = useState<any[] | null>(null);
   const [cara, setCara] = useState<'kirim' | 'pin'>('kirim');
@@ -67,7 +67,11 @@ export function ApproveDialog({ perm, alasan, kunci, onDone }: { perm: string; a
       if (lama) setReqId(lama.id);
     })();
   }, [perm, kunci]);
-  useEffect(() => { if (req?.status === 'disetujui') ambilPersetujuan(perm, kunci, user.id).then((u) => u && done(u)); }, [req?.status]);
+  useEffect(() => {
+    if (req?.status !== 'disetujui') return;
+    // Permintaan yang membawa data sudah dicatat saat disetujui, jadi tidak perlu dikerjakan lagi.
+    if (data) { put('requests', { ...req, ditutup: true }); done({ id: req.olehId, nama: req.olehNama, tercatat: true }); } else ambilPersetujuan(perm, kunci, user.id).then((u) => u && done(u));
+  }, [req?.status]);
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     const u = users?.find((x) => x.id === uid);
@@ -85,8 +89,8 @@ export function ApproveDialog({ perm, alasan, kunci, onDone }: { perm: string; a
       <p className="izin-t">{alasan}</p>
       {!users.length ? <p className="warn">Belum ada yang diberi wewenang menyetujui ini.</p> : cara === 'kirim' ? <>
         {req?.status === 'ditolak' && <p className="err">Ditolak {req.olehNama}</p>}
-        {tunggu ? <div className="tunggu" role="status"><i /><div><b>Menunggu {nama}</b><span className="muted small">{kunci.startsWith('diskon|') ? 'Boleh ditutup. Begitu disetujui, diskonnya langsung dipakai.' : 'Boleh ditutup. Kalau sudah disetujui, ulangi langkah ini.'}</span></div></div>
-          : <button className="primary big-b" onClick={async () => setReqId((await askApproval(perm, alasan, kunci, actorOf(user))).id)}>Kirim permintaan ke {nama}</button>}
+        {tunggu ? <div className="tunggu" role="status"><i /><div><b>Menunggu {nama}</b><span className="muted small">{kunci.startsWith('diskon|') ? 'Boleh ditutup. Begitu disetujui, diskonnya langsung dipakai.' : data ? 'Boleh ditutup. Begitu disetujui, langsung tercatat.' : 'Boleh ditutup. Kalau sudah disetujui, ulangi langkah ini.'}</span></div></div>
+          : <button className="primary big-b" onClick={async () => setReqId((await askApproval(perm, alasan, kunci, actorOf(user), data)).id)}>Kirim permintaan ke {nama}</button>}
         <div className="row end">
           {tunggu && <button className="ghost" onClick={async () => { await cancelRequest(reqId); done(null); }}>Batalkan permintaan</button>}
           <button onClick={() => setCara('pin')}>Pakai PIN di sini</button>
@@ -204,6 +208,8 @@ const ICONS: Record<string, string> = {
   menu: 'M4 7h16M4 12h16M4 17h16',
   lain: 'M5 12a1 1 0 1 0 0 .01M12 12a1 1 0 1 0 0 .01M19 12a1 1 0 1 0 0 .01',
   info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5.5M12 7.5v.01',
+  laci: 'M3 5h18v14H3zM3 12h18M10 15.5h4M10 8.5h4',
+  jam: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5.3l3.5 2',
   awan: 'M7 18h10a4 4 0 0 0 .6-8A6 6 0 0 0 6 9.5 4.3 4.3 0 0 0 7 18zM4 4l16 16',
   scan: 'M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10',
   tag: 'M3 12V4h8l10 10-8 8zM7.5 8a.6.6 0 1 0 0 .01',

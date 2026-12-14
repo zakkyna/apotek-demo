@@ -12,16 +12,17 @@ export async function findDuplicate(p: { id?: string | null; nama?: string; sku?
   const all = (await db.products.toArray()).filter((x) => x.id !== p.id);
   const n = normNama(p.nama || '');
   const a = n && all.find((x) => normNama(x.nama) === n);
-  if (a) return { produk: a, sebab: `${a.nama} sudah ada di daftar.` };
+  const arsip = (x: any) => (x.aktif === false ? ' (diarsipkan)' : '');
+  if (a) return { produk: a, sebab: a.aktif === false ? `${a.nama} sudah ada, tapi diarsipkan.` : `${a.nama} sudah ada di daftar.` };
   const sku = String(p.sku || '').trim().toLowerCase();
   const b = sku && all.find((x) => String(x.sku || '').toLowerCase() === sku);
-  if (b) return { produk: b, sebab: `Kode ${p.sku} sudah dipakai ${b.nama}.` };
+  if (b) return { produk: b, sebab: `Kode ${p.sku} sudah dipakai ${b.nama}${arsip(b)}.` };
   const kode = units.flatMap(codesOf).map(normCode).filter(Boolean);
   if (kode.length) for (const u of await db.productUnits.toArray()) {
     if (u.productId === p.id) continue;
     const c = codesOf(u).map(normCode).find((x) => kode.includes(x));
     const pr = c && all.find((x) => x.id === u.productId);
-    if (pr) return { produk: pr, sebab: `Barcode ${c} sudah dipakai ${pr.nama}.` };
+    if (pr) return { produk: pr, sebab: `Barcode ${c} sudah dipakai ${pr.nama}${arsip(pr)}.` };
   }
   return null;
 }
@@ -91,6 +92,52 @@ export async function linkBarcode(unitId: string, code: string, actor: Actor, ap
     await col.log('satuan', u.id, `${p?.nama} / ${u.nama}`, 'barcode', codesOf(u).join(', '), codesOf(rec).join(', '));
     await logActivity(actor, 'Daftarkan barcode', `${p?.nama} / ${u.nama} · ${c}`, { perubahan: col.list, ...(approver && approver.id !== actor.id ? { disetujuiId: approver.id, disetujuiNama: approver.nama } : {}) });
     return rec;
+  });
+}
+
+// ---------- Hapus dan arsip ----------
+/** Pernah ada stok, pembelian, penjualan, pesanan, hitungan, atau dipakai di racikan: datanya harus tetap ada untuk laporan. */
+export async function punyaRiwayat(id: string): Promise<boolean> {
+  if (await db.stockMoves.where('productId').equals(id).count()) return true;
+  if (await db.stockBatches.where('productId').equals(id).count()) return true;
+  const isi = (x: any) => (x.items || []).some((i: any) => i.productId === id);
+  for (const t of [db.sales, db.purchases, db.purchaseOrders, db.stockOpnames]) if (await t.filter(isi).first()) return true;
+  if (await db.reports.filter((r) => r.productId === id).first()) return true;
+  return !!(await db.recipes.filter((r) => r.komponen.some((k: any) => k.productId === id)).first());
+}
+async function wajibPemilik(a: Actor) { if (!(await db.users.get(a.id))?.isOwner) throw new Error('Hanya pemilik yang bisa menghapus atau memulihkan barang.'); }
+
+/** Tanpa riwayat: hilang selamanya. Punya riwayat: diarsipkan, laporan lama tetap utuh dan bisa dipulihkan. */
+export async function hapusBarang(id: string, actor: Actor): Promise<'dihapus' | 'diarsipkan'> {
+  return tx(async () => {
+    await wajibPemilik(actor);
+    const p = await db.products.get(id);
+    if (!p) throw new Error('Barang tidak ditemukan.');
+    const sisa = (await db.stockBatches.where('productId').equals(id).toArray()).reduce((a, b) => a + b.qtyPcs, 0);
+    const col = changeCollector(actor);
+    if (await punyaRiwayat(id)) {
+      await put('products', { ...p, aktif: false });
+      await col.log('produk', id, p.nama, 'aktif', 'ya', 'tidak');
+      await logActivity(actor, 'Arsipkan barang', `${p.nama}${sisa ? ` · masih ada stok ${sisa} pcs` : ''}`, { perubahan: col.list });
+      return 'diarsipkan';
+    }
+    for (const u of await db.productUnits.where('productId').equals(id).toArray()) await db.productUnits.delete(u.id);
+    for (const r of await db.recipes.where('productId').equals(id).toArray()) await db.recipes.delete(r.id);
+    await db.products.delete(id);
+    await col.log('produk', id, p.nama, 'dihapus', p.nama, null);
+    await logActivity(actor, 'Hapus barang permanen', p.nama, { perubahan: col.list });
+    return 'dihapus';
+  });
+}
+export async function pulihkanBarang(id: string, actor: Actor) {
+  return tx(async () => {
+    await wajibPemilik(actor);
+    const p = await db.products.get(id);
+    if (!p || p.aktif) return;
+    await put('products', { ...p, aktif: true });
+    const col = changeCollector(actor);
+    await col.log('produk', id, p.nama, 'aktif', 'tidak', 'ya');
+    await logActivity(actor, 'Pulihkan barang', p.nama, { perubahan: col.list });
   });
 }
 

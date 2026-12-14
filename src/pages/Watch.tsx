@@ -6,19 +6,18 @@ import { rentang, batas, dalam } from '../lib/rentang';
 import { rp, ymd, jam, tgl, DAY, parseYmd } from '../lib/fmt';
 import { METODE, saveOpname, stockOf, logActivity } from '../lib/core';
 import { stockSignals } from '../lib/signals';
-import { cfg, scoreReport, watchRows, KATEGORI, expectedCash, claimsThisMonth, decideReport, diskonKasir } from '../lib/fraud';
+import { cfg, scoreReport, watchRows, KATEGORI, claimsThisMonth, decideReport, diskonKasir } from '../lib/fraud';
 
 export function Watch() {
-  const [tab, setTab] = useState<'lapor' | 'cek' | 'stok' | 'kas' | 'cocok'>('lapor');
+  const [tab, setTab] = useState<'lapor' | 'cek' | 'stok' | 'cocok'>('lapor');
   const baru = useLiveQuery(() => db.reports.where('status').equals('baru').count(), []) || 0;
-  const tabs: [string, string][] = [['lapor', `Laporan pelanggan${baru ? ` (${baru} baru)` : ''}`], ['cek', 'Kasir'], ['stok', 'Stok & pembelian'], ['kas', 'Uang laci'], ['cocok', 'Cocokkan dengan bank']];
+  const tabs: [string, string][] = [['lapor', `Laporan pelanggan${baru ? ` (${baru} baru)` : ''}`], ['cek', 'Kasir'], ['stok', 'Stok & pembelian'], ['cocok', 'Cocokkan dengan bank']];
   return (
     <div className="page">
       <div className="page-h"><h1>Pengawasan</h1><Tabs items={tabs} value={tab} onChange={setTab} /></div>
       {tab === 'lapor' && <Reports />}
       {tab === 'cek' && <WatchList />}
       {tab === 'stok' && <StockSignals />}
-      {tab === 'kas' && <Shifts />}
       {tab === 'cocok' && <Reconcile />}
     </div>
   );
@@ -122,7 +121,7 @@ function WatchList() {
   const data = useLiveQuery(async () => ({
     sales: await db.sales.where('createdAt').between(from, to).toArray(),
     logs: await db.activityLogs.where('createdAt').between(from, to).toArray(),
-    shifts: await db.shifts.toArray(), reports: await db.reports.toArray(), promos: await db.promos.toArray(), users: await db.users.toArray(),
+    hitung: await db.cashMoves.where('jenis').equals('hitung').filter((m) => !m.diulang).toArray(), reports: await db.reports.toArray(), promos: await db.promos.toArray(), users: await db.users.toArray(),
   }), [from, to]);
   const rows = data ? watchRows(from, to, data, c) : [];
   return (
@@ -130,7 +129,7 @@ function WatchList() {
       <Waktu value={w} onChange={setW} />
       <p className="muted small">Petunjuk saja, bukan bukti kecurangan.</p>
       {!rows.length ? <Empty title="Belum ada transaksi" /> : <div className="tbl-wrap"><table className="kvt">
-        <thead><tr><th>Kasir</th><th>Transaksi</th><th>Diskon diberikan</th><th>Transaksi berisi promo</th><th>Transaksi kecil menyusul</th><th>Belanjaan promo semua</th><th>Barang dihapus</th><th>Transaksi dibatalkan</th><th>Tanpa struk</th><th>Selisih uang laci</th><th>Laporan pelanggan</th></tr></thead>
+        <thead><tr><th>Kasir</th><th>Transaksi</th><th>Diskon diberikan</th><th>Transaksi berisi promo</th><th>Transaksi kecil menyusul</th><th>Belanjaan promo semua</th><th>Barang dihapus</th><th>Transaksi dibatalkan</th><th>Tanpa struk</th><th>Uang laci tidak pas</th><th>Laporan pelanggan</th></tr></thead>
         <tbody>{rows.map((x) => { const d = diskonKasir(data!.sales, x.kasirId); return <tr key={x.kasirId}>
           <td><b>{x.nama}</b></td><td>{x.transaksi}</td>
           <td>{rp(d.nilai)}<small className="muted"> ({d.n} transaksi{d.manual ? `, ${d.manual} dengan izin` : ''})</small>
@@ -139,29 +138,9 @@ function WatchList() {
           <td>{pct(x.porsiPromo)}{x.porsiLain !== null && <small className="muted"> (kasir lain {pct(x.porsiLain)})</small>}</td>
           <td>{x.susulan === null ? <small className="muted">belum diatur</small> : x.susulan}</td>
           <td>{x.allPromo}</td><td>{x.hapus}</td><td>{x.void}</td><td>{x.tanpaStruk}</td>
-          <td>{x.shiftTutup ? <>{x.selisihKas === 0 ? 'cocok' : rp(x.selisihKas)}<small className="muted"> ({x.shiftSelisih} dari {x.shiftTutup} shift selisih)</small></> : <small className="muted">belum ada</small>}</td>
+          <td>{x.laciHitung ? <>{x.laciBeda}<small className="muted"> dari {x.laciHitung} hitungan</small></> : <small className="muted">belum ada</small>}</td>
           <td>{x.laporan}{x.laporan > 0 && <small className="muted"> dari {x.waBeda} nomor</small>}</td>
         </tr>; })}</tbody></table></div>}
-    </>
-  );
-}
-
-function Shifts() {
-  const [w, setW] = useState(() => rentang('30'));
-  const [a, b] = batas(w);
-  const shifts = useLiveQuery(() => db.shifts.where('mulaiAt').between(a, b).reverse().toArray(), [a, b]) || [];
-  const exp = useLiveQuery(async () => Object.fromEntries(await Promise.all(shifts.filter((s) => s.status === 'buka').map(async (s) => [s.id, await expectedCash(s)]))), [shifts]) || {};
-  if (!shifts.length) return <><Waktu value={w} onChange={setW} /><Empty title="Belum ada shift" /></>;
-  return (
-    <>
-      <Waktu value={w} onChange={setW} />
-      <table><thead><tr><th>Kasir</th><th>Mulai</th><th>Tutup</th><th>Uang awal</th><th>Dihitung kasir</th><th>Seharusnya</th><th className="mv">Selisih</th></tr></thead>
-        <tbody>{shifts.map((s) => <tr key={s.id}>
-          <td><b>{s.kasirNama}</b></td><td>{jam(s.mulaiAt)}</td><td>{s.status === 'tutup' ? jam(s.tutupAt) : <Badge tone="blue">Masih buka</Badge>}</td>
-          <td>{s.modalAwal === null ? <Badge tone="amber">Belum diisi</Badge> : <>{rp(s.modalAwal)}{s.modalAwalAt && <small className="muted"> diisi {jam(s.modalAwalAt).split(', ').pop()}</small>}</>}</td><td>{s.status === 'tutup' ? rp(s.hitung) : '-'}</td>
-          <td>{s.status === 'tutup' ? rp(s.seharusnya) : s.modalAwal === null ? '-' : exp[s.id] !== undefined ? <>{rp(exp[s.id])} <small className="muted">sejauh ini</small></> : '…'}</td>
-          <td>{s.status === 'tutup' ? (s.selisih === 0 ? <Badge tone="green">Cocok</Badge> : <Badge tone={s.selisih < 0 ? 'red' : 'amber'}>{s.selisih > 0 ? '+' : ''}{rp(s.selisih)}</Badge>) : '-'}</td>
-        </tr>)}</tbody></table>
     </>
   );
 }

@@ -50,7 +50,7 @@ export function BarangForm({ prod, units: awal, nama, barcode, products, onClose
   return (
     <Modal title={baru ? 'Barang baru' : `Ubah ${prod.nama}`} onClose={onClose} wide>
       <label>Nama barang<input value={p.nama} autoFocus={baru} placeholder="mis. Paracetamol 500 mg tablet" disabled={!bolehData} onChange={(e) => { setP({ ...p, nama: e.target.value }); setGanda(null); }} /></label>
-      {ganda ? <div className="ganda" role="alert"><span><b>{ganda.m}</b> Tambah stoknya ke barang itu saja.</span>{onPilih && <button type="button" className="primary" onClick={() => onPilih(ganda.produk)}>Pakai {ganda.produk.nama}</button>}</div>
+      {ganda ? <div className="ganda" role="alert"><span><b>{ganda.m}</b> {ganda.produk.aktif === false ? (user.isOwner ? 'Pulihkan dari Barang & stok, bagian Diarsipkan.' : 'Minta pemilik memulihkannya.') : 'Tambah stoknya ke barang itu saja.'}</span>{onPilih && ganda.produk.aktif !== false && <button type="button" className="primary" onClick={() => onPilih(ganda.produk)}>Pakai {ganda.produk.nama}</button>}</div>
         : mirip.length > 0 && onPilih && <div className={'mirip' + (sama ? ' sama' : '')}><span>{sama ? 'Barang ini sudah ada' : 'Maksudnya yang ini?'}</span>{mirip.map((x) => <button type="button" key={x.id} onClick={() => onPilih(x)}>{x.nama}</button>)}</div>}
       <label>Golongan<select value={p.golongan} disabled={!bolehData || p.tipe === 'racikan'} onChange={(e) => setP({ ...p, golongan: e.target.value })}>{(p.tipe === 'racikan' ? ['Racikan'] : ['Bebas', 'Bebas terbatas', 'Keras', 'Alkes']).map((g) => <option key={g} value={g}>{g === 'Keras' ? 'Obat keras' : g === 'Alkes' ? 'Alat kesehatan' : `Obat ${g.toLowerCase()}`}</option>)}</select></label>
       {baru && <div className="bentuk"><span className="lbl">Bentuknya</span><div className="chips">{BENTUK.map(([b]) => <button type="button" key={b} className={bentuk === b ? 'act' : ''} aria-pressed={bentuk === b} onClick={() => pilihBentuk(b)}>{b}</button>)}</div></div>}
@@ -72,7 +72,6 @@ export function BarangForm({ prod, units: awal, nama, barcode, products, onClose
       <details className="lain"><summary>Pengingat stok dan kode<Icon name="bawah" size={18} /></summary><div className="form-grid">
         <label>Ingatkan kalau stok di bawah ({units[0]?.nama || 'pcs'})<input type="number" inputMode="numeric" value={p.minStok || ''} disabled={!bolehData} placeholder="0" onChange={(e) => setP({ ...p, minStok: e.target.value })} /></label>
         <label>Kode barang<input value={p.sku} disabled={!bolehData} placeholder="dibuat otomatis" onChange={(e) => { setP({ ...p, sku: e.target.value }); setGanda(null); }} /></label>
-        {!baru && <label className="check"><input type="checkbox" checked={p.aktif} disabled={!bolehData} onChange={(e) => setP({ ...p, aktif: e.target.checked })} /> Masih dijual</label>}
       </div></details>
       <div className="row end"><button className="ghost" onClick={onClose}>Batal</button><button className="primary" disabled={busy || !!sama} onClick={save}>Simpan</button></div>
       {label && <LabelDialog item={label} onClose={() => setLabel(null)} />}

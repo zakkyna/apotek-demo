@@ -3,7 +3,7 @@
  * Safari iPhone tidak mendukung keduanya; di sana dan di dalam frame yang memblokir,
  * aplikasi memakai dialog print browser atau pratinjau struk di layar.
  */
-import { rp, jam } from './fmt';
+import { rp, jam, tgl } from './fmt';
 import { metodeNama } from './core';
 import { cfg, reportUrl, checkCode } from './fraud';
 
@@ -113,6 +113,7 @@ export function receiptLines(sale: any, settings: any, reprint = false) {
   for (const i of sale.items) {
     L.push({ t: i.nama.slice(0, W) });
     L.push({ t: lr(`  ${i.qty} ${i.unitNama} x ${rp(i.hargaSatuan)}`, rp(i.gross)) });
+    for (const ed of [...new Set((i.batchAlloc || []).map((a: any) => a.ed))].sort() as string[]) L.push({ t: `  Kedaluwarsa ${tgl(ed)}` });
     if (i.diskonPromo) {
       L.push({ t: `  ${i.promoNama || 'Promo'}`.slice(0, W) });
       L.push({ t: `  Harga normal ${rp(i.gross)}`.slice(0, W) });

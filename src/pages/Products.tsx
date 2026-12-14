@@ -2,7 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import JsBarcode from 'jsbarcode';
 import { db } from '../db';
-import { useApp, Modal, Badge, Empty, TopButton } from '../ui';
+import { useApp, actorOf, Modal, Badge, Empty, TopButton } from '../ui';
+import { hapusBarang, pulihkanBarang, punyaRiwayat } from '../lib/barang';
 import { ScanBox } from '../scanner';
 import { rp, num, ymd, tgl, daysUntil } from '../lib/fmt';
 import { findUnit, sepertiKode } from '../lib/scan';
@@ -13,15 +14,17 @@ import { TerimaBarang } from './Terima';
 
 /** Data induk: satu barang satu baris. Stok ditambah lewat Terima barang ke barang yang sudah ada. */
 export function Products() {
-  const { can } = useApp();
+  const { can, user } = useApp();
   const cat = useCatalog();
   const [s, setS] = useState('');
   const [buka, setBuka] = useState<string | null>(null);
   const [baru, setBaru] = useState<null | { nama: string; barcode: string }>(null);
   const [terima, setTerima] = useState<string | null>(null);
   const [kode, setKode] = useState('');
-  const [filter, setFilter] = useState('semua');
+  const [pilih, setFilter] = useState('semua');
   const mati = useLiveQuery(() => db.products.filter((p) => !p.aktif).toArray(), []) || [];
+  // Arsip terakhir dipulihkan: kembali ke daftar barang, bukan daftar kosong.
+  const filter = pilih === 'mati' && !mati.length ? 'semua' : pilih;
   const today = ymd(Date.now());
   const kelola = can('product.manage');
   const scan = findUnit(s, cat.units);
@@ -44,7 +47,7 @@ export function Products() {
         {kelola && <TopButton primary label="Barang baru" short="Barang" icon="plus" onClick={() => setBaru({ nama: '', barcode: '' })} />}
       </div>
       <ScanBox label="Cari barang" placeholder="Scan atau ketik nama barang" value={s} onChange={setS} grab onCode={(c) => { const u = findUnit(c, cat.units); if (u) setBuka(u.productId); else if (rows.length === 1) setBuka(rows[0].p.id); else if (!rows.length && sepertiKode(c)) setKode(c); }} />
-      <div className="chips">{[['semua', 'Semua'], ['rendah', 'Hampir habis'], ['ed', 'Segera kedaluwarsa'], ...(mati.length ? [['mati', 'Tidak dijual']] : [])].map(([k, l]) => <button key={k} className={filter === k ? 'act' : ''} aria-pressed={filter === k} onClick={() => setFilter(k)}>{l}<span className="cnt">{jml(k)}</span></button>)}</div>
+      <div className="chips">{[['semua', 'Semua'], ['rendah', 'Hampir habis'], ['ed', 'Segera kedaluwarsa'], ...(user.isOwner && mati.length ? [['mati', 'Diarsipkan']] : [])].map(([k, l]) => <button key={k} className={filter === k ? 'act' : ''} aria-pressed={filter === k} onClick={() => setFilter(k)}>{l}<span className="cnt">{jml(k)}</span></button>)}</div>
       {rows.length > 0 && <div className="scroll">
         <table className="stack">
           <thead><tr><th>Barang</th><th className="hm">Kode</th><th className="mv">Sisa stok</th><th className="nl">Harga jual</th><th>Kedaluwarsa terdekat</th><th></th></tr></thead>
@@ -73,25 +76,34 @@ export function Products() {
 
 /** Satu barang: sisa stok per tanggal kedaluwarsa, harga, dan dua tindakan: tambah stok atau ubah data. */
 function ProductDetail({ id, cat, onClose, onTambah }: { id: string; cat: any; onClose: () => void; onTambah: () => void }) {
-  const { can } = useApp();
+  const { can, user, toast } = useApp();
   const p = useLiveQuery(() => db.products.get(id), [id]);
   const [ubah, setUbah] = useState(false);
+  const [hapus, setHapus] = useState<{ riwayat: boolean } | null>(null);
   if (!p) return null;
   const us = cat.unitsOf(id), today = ymd(Date.now());
   const eds: Record<string, { pcs: number; batch: string[]; modal: Set<number> }> = {};
   for (const b of cat.byProd[id] || []) { const e = (eds[b.ed] ||= { pcs: 0, batch: [], modal: new Set() }); e.pcs += b.qtyPcs; if (b.noBatch && !e.batch.includes(b.noBatch)) e.batch.push(b.noBatch); e.modal.add(b.hargaBeliPerPcs); }
   const rows = Object.entries(eds).sort((a, b) => (a[0] < b[0] ? -1 : 1));
+  const sisa = rows.reduce((a, [, e]) => a + e.pcs, 0);
   const pertama = rows.find(([ed]) => ed >= today)?.[0];
   if (ubah) return <BarangForm prod={p} units={us} products={cat.products} onClose={() => setUbah(false)} onSaved={() => setUbah(false)} />;
   return (
     <Modal title={p.nama} onClose={onClose}>
-      <div className="stok-b"><span>Sisa stok</span><b>{cat.stock(id) > 0 ? stockText(cat.stock(id), us) : 'Habis'}</b>{!p.aktif && <Badge>Tidak dijual</Badge>}</div>
+      <div className="stok-b"><span>Sisa stok</span><b>{cat.stock(id) > 0 ? stockText(cat.stock(id), us) : 'Habis'}</b>{!p.aktif && <Badge>Diarsipkan</Badge>}</div>
       {rows.length > 0 && <ul className="ed-l">{rows.map(([ed, e]) => <li key={ed} className={ed < today ? 'lewat' : ''}><span><b>{tgl(ed)}</b><small>{ed < today ? 'Sudah lewat, jangan dijual' : ed === pertama && rows.length > 1 ? 'Dijual lebih dulu' : daysUntil(ed) <= 90 ? `${daysUntil(ed)} hari lagi` : ''}{e.batch.length ? `${ed === pertama || ed < today || daysUntil(ed) <= 90 ? ', ' : ''}batch ${e.batch.join(', ')}` : ''}</small></span><span className="kan">{stockText(e.pcs, us)}{can('report.view') && <small>modal {[...e.modal].map((x) => rp(x)).join(' / ')} per {us[0]?.nama}</small>}</span></li>)}</ul>}
       <dl className="sum">{us.map((u: any) => <React.Fragment key={u.id}><dt>Harga {u.nama}{u.isiPcs > 1 ? ` isi ${u.isiPcs}` : ''}</dt><dd>{rp(u.hargaJual)}</dd></React.Fragment>)}</dl>
+      {user.isOwner && p.aktif && <button className="ghost danger-t hapus-b" onClick={async () => setHapus({ riwayat: await punyaRiwayat(id) })}>Hapus barang</button>}
       <div className="row end">
-        {(can('product.manage') || can('price.change')) && p.tipe !== 'racikan' && <button onClick={() => setUbah(true)}>Ubah data</button>}
+        {user.isOwner && !p.aktif && <button className="primary" onClick={async () => { try { await pulihkanBarang(id, actorOf(user)); toast(`${p.nama} dijual lagi`); onClose(); } catch (e: any) { toast(e.message, 'err'); } }}>Pulihkan</button>}
+        {p.aktif && (can('product.manage') || can('price.change')) && p.tipe !== 'racikan' && <button onClick={() => setUbah(true)}>Ubah data</button>}
         {can('purchase.create') && p.tipe !== 'racikan' && p.aktif && <button className="primary" onClick={onTambah}>Tambah stok</button>}
       </div>
+      {hapus && <Modal title={`Hapus ${p.nama}?`} onClose={() => setHapus(null)}>
+        {sisa > 0 && <p className="warn"><b>Masih ada stok {stockText(sisa, us)}.</b> Stok itu tidak bisa dijual lagi.</p>}
+        <p>{hapus.riwayat ? 'Barang hilang dari daftar dan kasir. Laporan lama tetap utuh, dan barang bisa dipulihkan dari bagian Diarsipkan.' : 'Barang ini belum pernah dipakai, jadi dihapus permanen dan tidak bisa dikembalikan.'}</p>
+        <div className="row end"><button className="ghost" onClick={() => setHapus(null)}>Batal</button><button className="danger" onClick={async () => { try { const h = await hapusBarang(id, actorOf(user)); toast(h === 'dihapus' ? `${p.nama} dihapus` : `${p.nama} diarsipkan`); onClose(); } catch (e: any) { toast(e.message, 'err'); setHapus(null); } }}>{hapus.riwayat ? 'Hapus dan arsipkan' : 'Hapus permanen'}</button></div>
+      </Modal>}
     </Modal>
   );
 }

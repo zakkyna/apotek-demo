@@ -1,6 +1,6 @@
 import { ymd } from './fmt';
 
-export type CartLine = { key: string; productId: string; nama: string; unitNama: string; isiPcs: number; qty: number; hargaSatuan: number };
+export type CartLine = { key: string; productId: string; nama: string; unitNama: string; isiPcs: number; qty: number; hargaSatuan: number; ed?: string };
 
 export function promoActive(p: any, t = Date.now()) {
   const d = ymd(t);

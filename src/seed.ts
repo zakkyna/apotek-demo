@@ -3,7 +3,9 @@ import { DEFAULT_ROLES } from './lib/perms';
 import { createPurchaseOrder, setPOStatus } from './lib/buy';
 import { ACCOUNTS, ean13, saveOpname, stockOf, createPurchase, payPayable, addExpense, produceRecipe, createSale, recipeEstimate, logChange, logActivity, METODE, todayYmd } from './lib/core';
 import { priceCart } from './lib/pricing';
-import { openShift, closeShift, expectedCash, submitReport } from './lib/fraud';
+import { submitReport } from './lib/fraud';
+import { isiLaci, gerakLaci, hitungLaci, saldoLaci } from './lib/laci';
+import { mulaiKerja, selesaiKerja } from './lib/absen';
 import { ymd, DAY, startOfDay } from './lib/fmt';
 
 const U = (productId: string, nama: string, isiPcs: number, hargaJual: number, barcode: string | null = null) => ({ id: `${productId}-${nama}`, productId, nama, isiPcs, hargaJual, barcode: barcode && ean13(barcode.slice(0, 12)) });
@@ -32,7 +34,7 @@ export async function seedIfEmpty() {
 }
 
 /** Naikkan angka ini setiap data contoh berubah, supaya demo lama ikut memakai data contoh terbaru. */
-export const DEMO_SEED_VERSION = 6;
+export const DEMO_SEED_VERSION = 7;
 
 /** Khusus mode demo: data contoh dari versi lama diganti data contoh terbaru. */
 export async function refreshOldDemo() {
@@ -51,7 +53,7 @@ async function seed() {
   const at = (d: number, h = 9, m = 0) => today + d * DAY + h * 3600000 + m * 60000;
   const owner = { id: 'u-owner', nama: 'Rina' };
 
-  await put('settings', { id: 'main', namaApotek: 'Apotek Barokah', alamat: 'Jl. Contoh No. 12', telepon: '0812-0000-0000', footerStruk: 'Terima kasih, semoga lekas sembuh\nRetur dengan membawa struk ini', lebarKertas: 58, belanja: { hariData: 30, hariStok: 14, edBulan: 3 }, seedVersion: DEMO_SEED_VERSION });
+  await put('settings', { id: 'main', namaApotek: 'Apotek Barokah', alamat: 'Jl. Contoh No. 12', telepon: '0812-0000-0000', footerStruk: 'Terima kasih, semoga lekas sembuh\nRetur dengan membawa struk ini', lebarKertas: 58, belanja: { hariData: 30, hariStok: 14, edBulan: 3 }, jamKerja: [{ mulai: '07:00', selesai: '14:00' }, { mulai: '14:00', selesai: '21:00' }], seedVersion: DEMO_SEED_VERSION });
   for (const a of ACCOUNTS) await put('accounts', { id: a.kode, ...a });
   for (const r of DEFAULT_ROLES) await put('roles', r);
   await put('users', { id: 'u-owner', nama: 'Rina', username: 'rina', pin: '9999', roles: [], extraPerms: [], revokedPerms: [], isOwner: true, aktif: true });
@@ -117,14 +119,15 @@ async function seed() {
         const pc = priceCart(lines, mt?.diskonPersen || 0, promos, null, t);
         const metode = METODE[Math.floor(ornd() * 4)].kode;
         try {
-          await createSale({ items: pc.lines, memberId: m?.id, memberNama: m?.nama, memberTypeNama: mt?.nama, diskonManual: 0, metodeBayar: metode, dibayar: Math.ceil(pc.net / 5000) * 5000, refBayar: metode === 'tunai' ? '' : String(100000 + Math.floor(ornd() * 899999)), actor: ornd() < 0.5 ? { id: 'u-sari', nama: 'Sari' } : { id: 'u-andi', nama: 'Andi' } });
+          await createSale({ items: pc.lines, memberId: m?.id, memberNama: m?.nama, memberTypeNama: mt?.nama, diskonManual: 0, metodeBayar: metode, dibayar: Math.ceil(pc.net / 5000) * 5000, refBayar: metode === 'tunai' ? '' : String(100000 + Math.floor(ornd() * 899999)), actor: new Date(t).getHours() < 14 ? { id: 'u-sari', nama: 'Sari' } : { id: 'u-andi', nama: 'Andi' } });
         } catch { /* stok habis: lewati */ }
       }
     }
   };
 
   try {
-    setClock(at(-45, 8)); await addExpense({ jenis: 'modal', kategori: 'Modal awal', jumlah: 15000000, keterangan: 'Setoran modal awal' }, owner);
+    setClock(at(-45, 8)); await isiLaci(300000, owner);
+    await addExpense({ jenis: 'modal', kategori: 'Modal awal', jumlah: 15000000, keterangan: 'Setoran modal awal' }, owner);
     setClock(at(-42, 9)); await createPurchase({ supplierId: 's-sehat', noFaktur: 'SS-23950', tglFaktur: dd(-42), metode: 'tunai', actor: owner, items: [
       it('p-para', 'box', 100, 18, 52000, 380, 'PCT1027'), it('p-amox', 'box', 100, 15, 85000, 330, 'AMX2610'), it('p-ctm', 'box', 100, 12, 14000, 480), it('p-vitc', 'box', 100, 15, 60000, 300, 'VTC1127'), it('p-ibu', 'box', 100, 12, 45000, 330, 'IBP0727'), it('p-anta', 'strip', 10, 80, 3500, 260)] });
     setClock(at(-40, 10)); const inv3 = await createPurchase({ supplierId: 's-anugerah', noFaktur: 'AM-2611-118', tglFaktur: dd(-40), metode: 'tempo', jatuhTempo: dd(-3), actor: owner, items: [
@@ -184,7 +187,7 @@ async function seed() {
         const metode = METODE[Math.floor(rnd() * 4)].kode;
         const dibayar = Math.ceil(pc.net / 5000) * 5000;
         try {
-          await createSale({ items: pc.lines, memberId: m?.id, memberNama: m?.nama, memberTypeNama: mt?.nama, diskonManual: 0, metodeBayar: metode, dibayar, refBayar: metode === 'tunai' ? '' : String(100000 + Math.floor(rnd() * 899999)), actor: kasir[Math.floor(rnd() * 2)] });
+          await createSale({ items: pc.lines, memberId: m?.id, memberNama: m?.nama, memberTypeNama: mt?.nama, diskonManual: 0, metodeBayar: metode, dibayar, refBayar: metode === 'tunai' ? '' : String(100000 + Math.floor(rnd() * 899999)), actor: kasir[new Date(t).getHours() < 14 ? 0 : 1] });
         } catch { /* stok habis: lewati */ }
       }
     }
@@ -198,15 +201,24 @@ async function seed() {
     setClock(at(-1, 10));
     const sp = await createPurchaseOrder({ supplierId: 's-mitra', actor: owner, items: [{ productId: 'p-obh', nama: 'OBH sirup 100 ml', unitNama: 'botol', isiPcs: 1, qty: 12, hargaPerkiraan: 12000, alasan: 'Contoh dari data awal' }] });
     setClock(at(-1, 10, 20)); await setPOStatus(sp.id, 'dikirim', owner);
-    // Contoh pengawasan kasir: shift yang sudah ditutup (beberapa dengan selisih), dan satu kasus transaksi susulan.
+    // Contoh absensi (Sari pagi, Andi siang; Andi sekali lupa menutup) dan uang laci: tiap malam dihitung, pemilik menyisakan Rp300.000.
     const settings = await db.settings.get('main');
-    const sampleDiff: Record<string, number> = { 'u-sari:-3': -20000, 'u-andi:-5': 5000 };
-    for (let d = -6; d <= -1; d++) for (const k of kasir) {
-      setClock(at(d, 7, 30)); const sh = await openShift(k, 200000);
-      setClock(at(d, 21)); const exp = await expectedCash(sh, at(d, 21));
-      await closeShift(sh, exp + (sampleDiff[`${k.id}:${d}`] || 0), k);
+    const beda: Record<number, number> = { [-5]: 5000, [-3]: -20000 };
+    setClock(at(-7, 21, 10)); await gerakLaci({ jenis: 'ambil', jumlah: (await saldoLaci()) - 300000, catatan: 'Setor ke bank' }, owner);
+    for (let d = -6; d <= -1; d++) {
+      setClock(at(d, 6, 55 + (d + 6) % 4)); await mulaiKerja(kasir[0]);
+      setClock(at(d, 14, 2 + (d + 6) % 5)); await selesaiKerja('u-sari');
+      setClock(at(d, 13, 52 + (d + 6) % 6)); await mulaiKerja(kasir[1]);
+      if (d === -4) { setClock(at(d, 21)); await selesaiKerja('u-andi', 'jam'); }
+      if (d === -2) { setClock(at(d, 11)); await gerakLaci({ jenis: 'ambil', jumlah: 25000, catatan: 'Beli plastik dan galon', biaya: true }, kasir[0], owner); }
+      setClock(at(d, 21, 5)); await hitungLaci((await saldoLaci()) + (beda[d] || 0), 'tutup', kasir[1]);
+      if (d !== -4) { setClock(at(d, 21, 8)); await selesaiKerja('u-andi'); }
+      setClock(at(d, 21, 30)); const ada = await saldoLaci();
+      if (ada > 300000) await gerakLaci({ jenis: 'ambil', jumlah: ada - 300000, catatan: 'Setor ke bank' }, owner);
     }
-    if (Date.now() > at(0, 7, 30)) { setClock(at(0, 7, 30)); await openShift(kasir[1], 200000); }
+    if (Date.now() > at(0, 14)) { setClock(at(0, 6, 58)); await mulaiKerja(kasir[0]); setClock(at(0, 14, 3)); await selesaiKerja('u-sari'); }
+    if (Date.now() > at(0, 14) && Date.now() < at(0, 21)) { setClock(at(0, 13, 55)); await mulaiKerja(kasir[1]); }
+    else if (Date.now() > at(0, 6, 58) && Date.now() < at(0, 14)) { setClock(at(0, 6, 58)); await mulaiKerja(kasir[0]); }
     for (const [d, h, txt, alasan, nama, lama, baru] of [[-4, 10, 'Hapus 1 strip Vitamin C 500 mg tablet', 'Pelanggan batal', 'Vitamin C 500 mg tablet', 1, 0], [-2, 15, 'Hapus 2 strip Vitamin C 500 mg tablet', 'Salah jumlah', 'Vitamin C 500 mg tablet', 2, 0], [-1, 11, 'Kurangi Ibuprofen 400 mg tablet 2 → 1 strip', 'Pelanggan batal', 'Ibuprofen 400 mg tablet', 2, 1]] as const) {
       setClock(at(d, h)); await logActivity({ id: 'u-sari', nama: 'Sari' }, 'Hapus barang di belanjaan', `${txt} · alasan: ${alasan}`, { alasan, perubahan: [{ label: `${nama} / strip`, field: 'jumlah', lama, baru }] });
     }

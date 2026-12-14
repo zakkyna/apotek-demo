@@ -76,7 +76,7 @@ function ProfitLoss({ from, to, all }: { from: string; to: string; all?: boolean
   const plCSV = () => download(`laba-rugi-${from}-${to}.csv`, toCSV([
     ['Laporan untung rugi', settings.namaApotek || 'Apotek'], ['Periode', period], [],
     ['Jualan (sebelum diskon)', p.pendapatan], ['Barang dikembalikan pelanggan', -p.retur], ['Diskon', -p.diskon], ['Penjualan bersih', p.bersih],
-    ['Modal barang yang terjual', -p.hpp], ['Untung kotor', p.kotor], ['Selisih hitung stok', -p.selisih], ['Biaya operasional', -p.beban], ['Untung bersih', p.laba]]));
+    ['Modal barang yang terjual', -p.hpp], ['Untung kotor', p.kotor], ['Selisih hitung stok', -p.selisih], ['Selisih uang laci', -p.selisihKas], ['Biaya operasional', -p.beban], ['Untung bersih', p.laba]]));
   const cards: [string, number, string, string][] = [
     ['Penjualan', p.bersih, 'setelah diskon', ''],
     ['Untung kotor', p.kotor, 'setelah modal barang', 'up'],
@@ -97,7 +97,7 @@ function ProfitLoss({ from, to, all }: { from: string; to: string; all?: boolean
           <L l="Penjualan" v={p.bersih} b />
           <L l="Modal barang" v={-p.hpp} ind />
           <L l="Untung kotor" v={p.kotor} b />
-          <L l="Selisih hitung stok" v={-p.selisih} ind /><L l="Biaya (listrik, gaji, dll.)" v={-p.beban} ind />
+          <L l="Selisih hitung stok" v={-p.selisih} ind />{p.selisihKas !== 0 && <L l="Selisih uang laci" v={-p.selisihKas} ind />}<L l="Biaya (listrik, gaji, dll.)" v={-p.beban} ind />
           <L l={p.laba < 0 ? 'Rugi' : 'Untung bersih'} v={p.laba} b />
         </tbody></table>
       </section>
@@ -126,7 +126,7 @@ function Balance() {
   const b = useAsync(() => balances(), [jl]) || {};
   const g = (k: string) => b[k] || 0;
   const laba = -ACCOUNTS.filter((a) => ['pendapatan', 'kontra', 'beban'].includes(a.tipe)).reduce((s, a) => s + g(a.kode), 0);
-  const aset = [ACC.KAS, ACC.BANK, ACC.PERSEDIAAN].map((k) => ({ k, v: g(k) }));
+  const aset = [ACC.KAS, ACC.LUAR, ACC.BANK, ACC.PERSEDIAAN].map((k) => ({ k, v: g(k) }));
   const kew = [{ k: ACC.UTANG, v: -g(ACC.UTANG) }];
   const mod = [{ k: ACC.MODAL, v: -g(ACC.MODAL) }, { k: 'laba', v: laba - g(ACC.LABA_DITAHAN) }];
   const ta = aset.reduce((s, x) => s + x.v, 0), tk = kew.reduce((s, x) => s + x.v, 0), tm = mod.reduce((s, x) => s + x.v, 0);
@@ -171,7 +171,8 @@ function Journal({ from, to }: { from: string; to: string }) {
 
 function Expenses() {
   const { user, toast } = useApp();
-  const xs = useLiveQuery(() => db.expenses.orderBy('tanggal').reverse().toArray(), []) || [];
+  // Uang laci yang ditandai biaya toko ikut tampil di sini, catatannya tetap satu di Uang laci.
+  const xs = useLiveQuery(async () => [...(await db.expenses.toArray()), ...(await db.cashMoves.where('jenis').equals('ambil').filter((m) => !!m.biaya).toArray()).map((m) => ({ id: m.id, createdAt: m.createdAt, tanggal: ymd(m.createdAt), jenis: 'beban', kategori: 'Dari uang laci', keterangan: m.catatan, jumlah: m.jumlah, userNama: m.userNama }))].sort((a: any, b: any) => (a.tanggal === b.tanggal ? b.createdAt - a.createdAt : a.tanggal < b.tanggal ? 1 : -1)), []) as any[] || [];
   const [f, setF] = useState({ jenis: 'beban' as 'beban' | 'modal', kategori: 'Listrik', jumlah: 0, keterangan: '' });
   const go = async (e: React.FormEvent) => {
     e.preventDefault();

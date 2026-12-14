@@ -2,16 +2,17 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ambilPersetujuan } from '../lib/izin';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, store } from '../db';
-import { useApp, actorOf, Modal, MoneyInput, Icon, Gol, TopButton } from '../ui';
+import { useApp, actorOf, Modal, MoneyInput, Icon, Gol } from '../ui';
 import { ScanBox } from '../scanner';
 import { rp, num, ymd, tgl, daysUntil } from '../lib/fmt';
 import { codesOf, findMember, findUnit, normCode, sepertiKode } from '../lib/scan';
 import { priceCart, promoActive, type CartLine } from '../lib/pricing';
 import { createSale, METODE, logActivity } from '../lib/core';
-import { currentShift, ensureShift, setOpeningCash, closeShift } from '../lib/fraud';
-import { jam } from '../lib/fmt';
+import { mulaiKerja } from '../lib/absen';
 import { ReceiptModal, usePrinter } from './Receipt';
 import { KodeBaru } from './BarangForm';
+import { LaciIngat } from './Laci';
+import { KerjaBar } from './Absen';
 
 export function useCatalog() {
   const products = useLiveQuery(() => db.products.filter((p) => p.aktif).toArray(), []) || [];
@@ -23,13 +24,15 @@ export function useCatalog() {
     for (const b of batches) (byProd[b.productId] ||= []).push(b);
     for (const k in byProd) byProd[k].sort((a, b) => (a.ed < b.ed ? -1 : a.ed > b.ed ? 1 : a.createdAt - b.createdAt));
     const stock = (pid: string) => (byProd[pid] || []).filter((b) => b.ed >= today).reduce((s, b) => s + b.qtyPcs, 0);
-    const cost = (pid: string, pcs: number) => {
+    /** Stok yang masih boleh dijual, dikelompokkan per tanggal kedaluwarsa, terdekat dulu. */
+    const eds = (pid: string) => { const m = new Map<string, number>(); for (const b of byProd[pid] || []) if (b.ed >= today) m.set(b.ed, (m.get(b.ed) || 0) + b.qtyPcs); return [...m].map(([ed, pcs]) => ({ ed, pcs })); };
+    const cost = (pid: string, pcs: number, ed?: string) => {
       let need = pcs, c = 0;
-      for (const b of (byProd[pid] || []).filter((x) => x.ed >= today)) { if (need <= 0) break; const t = Math.min(need, b.qtyPcs); c += t * b.hargaBeliPerPcs; need -= t; }
+      for (const b of (byProd[pid] || []).filter((x) => x.ed >= today && (!ed || x.ed === ed))) { if (need <= 0) break; const t = Math.min(need, b.qtyPcs); c += t * b.hargaBeliPerPcs; need -= t; }
       return c;
     };
     const unitsOf = (pid: string) => units.filter((u) => u.productId === pid).sort((a, b) => a.isiPcs - b.isiPcs);
-    return { products, units, byProd, stock, cost, unitsOf };
+    return { products, units, byProd, stock, eds, cost, unitsOf };
   }, [products, units, batches]);
 }
 
@@ -40,37 +43,6 @@ export function stockText(pcs: number, us: any[]) {
   let r = pcs; const parts: string[] = [];
   for (const u of sorted) { const n = Math.floor(r / u.isiPcs); if (n) { parts.push(`${n} ${u.nama}`); r -= n * u.isiPcs; } }
   return parts.join(' ') || '0';
-}
-
-export function Pos() {
-  const { user } = useApp();
-  const shift = useLiveQuery(async () => (await currentShift(user.id)) || null, [user.id]);
-  // Sesudah tutup shift, pengingat uang awal baru muncul lagi saat mulai jualan berikutnya.
-  const sudahTutup = useLiveQuery(() => db.shifts.where('kasirId').equals(user.id).filter((s) => s.status === 'tutup' && ymd(s.tutupAt) === ymd(Date.now())).count(), [user.id]);
-  return <PosMain shift={shift} ingatkan={shift ? shift.modalAwal === null : shift === null && sudahTutup === 0} />;
-}
-
-/** Isian uang laci: kosong berarti belum diisi, 0 berarti lacinya memang kosong. */
-function CashInput({ value, onChange, autoFocus }: { value: number | null; onChange: (n: number | null) => void; autoFocus?: boolean }) {
-  return <input inputMode="numeric" autoFocus={autoFocus} placeholder="Rp" value={value === null ? '' : value.toLocaleString('id-ID')} onChange={(e) => { const t = e.target.value.replace(/\D/g, ''); onChange(t === '' ? null : Number(t)); }} />;
-}
-
-function OpeningCash({ onClose }: { onClose: () => void }) {
-  const { user, toast } = useApp();
-  const [m, setM] = useState<number | null>(null);
-  const [busy, setBusy] = useState(false);
-  const save = async (e: React.FormEvent) => {
-    e.preventDefault(); if (m === null) return; setBusy(true);
-    try { await setOpeningCash(actorOf(user), m); toast('Uang awal laci tersimpan'); onClose(); } catch (er: any) { toast(er.message, 'err'); setBusy(false); }
-  };
-  return (
-    <Modal title="Uang awal laci" onClose={onClose}>
-      <form onSubmit={save}>
-        <label>Uang di laci sebelum mulai jualan<CashInput autoFocus value={m} onChange={setM} /></label>
-        <div className="row end"><button type="button" className="ghost" onClick={onClose}>Nanti</button><button className="primary" disabled={m === null || busy}>Simpan</button></div>
-      </form>
-    </Modal>
-  );
 }
 
 type Removal = { kind: 'kurang' | 'hapus' | 'kosong'; key?: string; toQty?: number };
@@ -86,30 +58,6 @@ function RemoveDialog({ r, cart, onOk, onClose }: { r: Removal; cart: CartLine[]
       <p>{what} Kenapa?</p>
       <div className="chips">{ALASAN.map((x) => <button key={x} onClick={() => onOk(x)}>{x}</button>)}</div>
       <form className="row" onSubmit={(e) => { e.preventDefault(); a.trim() && onOk(a.trim()); }}><input className="grow" placeholder="Alasan lain" aria-label="Alasan lain" value={a} onChange={(e) => setA(e.target.value)} /><button disabled={!a.trim()}>Pakai</button></form>
-    </Modal>
-  );
-}
-
-function CloseShift({ shift, onClose }: { shift: any; onClose: () => void }) {
-  const { user, toast } = useApp();
-  const butuhAwal = shift.modalAwal === null;
-  const [awal, setAwal] = useState<number | null>(null);
-  const [m, setM] = useState<number | null>(null);
-  const [busy, setBusy] = useState(false);
-  const save = async (e: React.FormEvent) => {
-    e.preventDefault(); if (m === null || (butuhAwal && awal === null)) return; setBusy(true);
-    try {
-      if (butuhAwal) await setOpeningCash(actorOf(user), awal!);
-      await closeShift(shift, m, actorOf(user)); toast('Shift ditutup'); onClose();
-    } catch (er: any) { toast(er.message, 'err'); setBusy(false); }
-  };
-  return (
-    <Modal title="Tutup shift" onClose={onClose}>
-      <form className="stack-f" onSubmit={save}>
-        {butuhAwal && <label>Uang di laci sebelum mulai jualan<CashInput autoFocus value={awal} onChange={setAwal} /></label>}
-        <label>Uang di laci sekarang<CashInput autoFocus={!butuhAwal} value={m} onChange={setM} /></label>
-        <div className="row end"><button type="button" className="ghost" onClick={onClose}>Batal</button><button className="primary" disabled={busy || m === null || (butuhAwal && awal === null)}>Tutup shift</button></div>
-      </form>
     </Modal>
   );
 }
@@ -130,25 +78,21 @@ const KOSONG: Simpanan = { cart: [], memberId: null, memberCara: null, manualPro
 const bacaSimpanan = (uid: string): Simpanan => { try { return { ...KOSONG, ...JSON.parse(store.get('belanja:' + uid) || '{}') }; } catch { return KOSONG; } };
 const isiCart = (c: CartLine[]) => c.map((l) => `${l.key}x${l.qty}`).sort().join(',');
 
-/** Ambil dari tanggal kedaluwarsa mana saja, hanya ditunjukkan bila barangnya punya lebih dari satu tanggal. */
-function ambilDari(lines: CartLine[], cat: any): Record<string, { ed: string; pcs: number }[]> {
-  const today = ymd(Date.now()), sisa: Record<string, number> = {}, out: Record<string, { ed: string; pcs: number }[]> = {};
-  for (const l of lines) {
-    const bs = (cat.byProd[l.productId] || []).filter((b: any) => b.ed >= today);
-    if (new Set(bs.map((b: any) => b.ed)).size < 2) continue;
-    let need = l.qty * l.isiPcs; const r: { ed: string; pcs: number }[] = [];
-    for (const b of bs) {
-      const ada = sisa[b.id] ?? b.qtyPcs, t = Math.min(need, ada); if (t <= 0) continue;
-      sisa[b.id] = ada - t; need -= t;
-      const x = r.find((y) => y.ed === b.ed); if (x) x.pcs += t; else r.push({ ed: b.ed, pcs: t });
-    }
-    out[l.key] = r;
-  }
-  return out;
+/** Barang dengan lebih dari satu tanggal kedaluwarsa: kasir memilih yang ada di tangannya. Tidak ada yang terpilih sendiri. */
+function PilihEd({ u, p, eds, us, onPick, onClose }: { u: any; p: any; eds: { ed: string; pcs: number; ada: number }[]; us: any[]; onPick: (ed: string) => void; onClose: () => void }) {
+  return (
+    <Modal title={p.nama} onClose={onClose}>
+      <p className="ed-t">Tanggal kedaluwarsa di kemasannya?</p>
+      <div className="ed-p">{eds.map((e) => <button key={e.ed} disabled={e.pcs < u.isiPcs} onClick={() => onPick(e.ed)}>
+        <b>{tgl(e.ed)}</b><span>Sisa {stockText(e.pcs, us)}{e.ada > 0 && `, ${e.ada} ${u.nama} di belanjaan`}</span>{daysUntil(e.ed) <= 90 && <small>{daysUntil(e.ed)} hari lagi</small>}
+      </button>)}</div>
+      {eds.every((e) => e.pcs < u.isiPcs) && <p className="warn">Tidak ada yang cukup untuk 1 {u.nama}. Pilih satuan yang lebih kecil.</p>}
+    </Modal>
+  );
 }
 
-function PosMain({ shift, ingatkan }: { shift: any; ingatkan: boolean }) {
-  const { user, can, approve, toast, settings } = useApp();
+export function Pos() {
+  const { user, can, approve, toast, settings, go } = useApp();
   const cat = useCatalog();
   const promos = useLiveQuery(() => db.promos.toArray(), []) || [];
   const members = useLiveQuery(() => db.members.toArray(), []) || [];
@@ -170,8 +114,7 @@ function PosMain({ shift, ingatkan }: { shift: any; ingatkan: boolean }) {
   const [kode, setKode] = useState('');
   const [showCart, setShowCart] = useState(false);
   const [removal, setRemoval] = useState<Removal | null>(null);
-  const [closing, setClosing] = useState(false);
-  const [opening, setOpening] = useState(false);
+  const [pilihEd, setPilihEd] = useState<any>(null);
   useEffect(() => { store.set('belanja:' + user.id, JSON.stringify({ cart, memberId, memberCara, manualPromo, diskonManual, alasanDiskon, approver: approver ? { id: approver.id, nama: approver.nama } : null, diminta })); }, [cart, memberId, memberCara, manualPromo, diskonManual, alasanDiskon, approver, diminta]);
   // Transaksi berdiskon yang struknya belum diberikan ditagih lagi, walau aplikasinya sempat ditutup.
   const tertunda = useLiveQuery(() => db.sales.where('createdAt').above(Date.now() - 2 * 86400000).filter((x) => x.kasirId === user.id && x.strukWajib && x.status === 'selesai' && !(x.cetak > 0) && !x.cetakBrowser && !x.tanpaStruk).first(), [user.id]);
@@ -184,10 +127,9 @@ function PosMain({ shift, ingatkan }: { shift: any; ingatkan: boolean }) {
   const total = Math.max(0, priced.net - diskonManual);
   const belowCost = priced.lines.filter((l) => {
     const share = priced.net ? (diskonManual * l.net) / priced.net : 0;
-    return l.net - share < cat.cost(l.productId, l.qty * l.isiPcs);
+    return l.net - share < cat.cost(l.productId, l.qty * l.isiPcs, l.ed);
   });
 
-  const ambil = ambilDari(cart, cat);
   const minHuruf = settings.kasirMinHuruf ?? 3;
   const cukup = q.trim().length >= minHuruf;
   const results = useMemo(() => {
@@ -217,22 +159,25 @@ function PosMain({ shift, ingatkan }: { shift: any; ingatkan: boolean }) {
     ambilPersetujuan('sale.discount', diminta.kunci, user.id).then((a) => { if (a) { pasangDiskon(diminta.pid, diminta.d, diminta.why, a); toast(`Diskon disetujui ${a.nama}, sudah dipakai`); } });
   }, [setuju?.id, discDlg, cart]);
 
-  const add = (u: any) => {
+  const pcsDi = (pid: string, ed?: string, kecuali?: string) => cart.filter((l) => l.productId === pid && l.key !== kecuali && (!ed || l.ed === ed)).reduce((a, l) => a + l.qty * l.isiPcs, 0);
+  const diCart = (u: any) => cart.filter((l) => l.productId === u.productId && l.unitNama === u.nama).reduce((a, l) => a + l.qty, 0);
+  const add = (u: any, ed?: string) => {
     const p = cat.products.find((x) => x.id === u.productId);
     if (!p) return;
-    const inCartPcs = cart.filter((l) => l.productId === p.id).reduce((s, l) => s + l.qty * l.isiPcs, 0);
-    if (inCartPcs + u.isiPcs > cat.stock(p.id)) { toast(`Stok ${p.nama} habis`, 'err'); return; }
+    if (pcsDi(p.id) + u.isiPcs > cat.stock(p.id)) { toast(`Stok ${p.nama} habis`, 'err'); return; }
+    if (!ed && cat.eds(p.id).length > 1) { setPilihEd(u); return; }
+    const key = ed ? `${u.id}|${ed}` : u.id;
     setCart((c) => {
-      const i = c.findIndex((l) => l.key === u.id);
+      const i = c.findIndex((l) => l.key === key);
       if (i >= 0) return c.map((l, j) => (j === i ? { ...l, qty: l.qty + 1 } : l));
-      return [...c, { key: u.id, productId: p.id, nama: p.nama, unitNama: u.nama, isiPcs: u.isiPcs, qty: 1, hargaSatuan: u.hargaJual }];
+      return [...c, { key, productId: p.id, nama: p.nama, unitNama: u.nama, isiPcs: u.isiPcs, qty: 1, hargaSatuan: u.hargaJual, ...(ed ? { ed } : {}) }];
     });
   };
   const setQty = (key: string, qty: number) => {
     const l = cart.find((x) => x.key === key)!;
     if (qty < l.qty) { setRemoval({ kind: qty <= 0 ? 'hapus' : 'kurang', key, toQty: Math.max(0, qty) }); return; }
-    const other = cart.filter((x) => x.productId === l.productId && x.key !== key).reduce((s, x) => s + x.qty * x.isiPcs, 0);
-    if (qty * l.isiPcs + other > cat.stock(l.productId)) { toast(`Stok ${l.nama} tidak cukup`, 'err'); return; }
+    const punyaEd = l.ed ? cat.eds(l.productId).find((e) => e.ed === l.ed)?.pcs || 0 : Infinity;
+    if (qty * l.isiPcs + pcsDi(l.productId, undefined, key) > cat.stock(l.productId) || qty * l.isiPcs + pcsDi(l.productId, l.ed, key) > punyaEd) { toast(`Stok ${l.nama}${l.ed ? ` kedaluwarsa ${tgl(l.ed)}` : ''} tidak cukup`, 'err'); return; }
     setCart((c) => (qty <= 0 ? c.filter((x) => x.key !== key) : c.map((x) => (x.key === key ? { ...x, qty } : x))));
   };
   const doRemoval = async (r: Removal, alasan: string) => {
@@ -241,7 +186,7 @@ function PosMain({ shift, ingatkan }: { shift: any; ingatkan: boolean }) {
     const desc = r.kind === 'kosong' ? `Kosongkan: ${cart.map((x) => `${x.qty} ${x.unitNama} ${x.nama}`).join(', ')}` : r.kind === 'hapus' ? `Hapus ${l.qty} ${l.unitNama} ${l.nama}` : `Kurangi ${l.nama} ${l.qty} → ${r.toQty} ${l.unitNama}`;
     const lines = r.kind === 'kosong' ? cart : [l];
     const perubahan = lines.map((x) => ({ label: `${x.nama} / ${x.unitNama}`, field: 'jumlah', lama: x.qty, baru: r.kind === 'kurang' ? r.toQty : 0 }));
-    await logActivity(actorOf(user), 'Hapus barang di belanjaan', `${desc} · alasan: ${alasan}`, { perubahan, alasan, shiftId: shift?.id ?? null });
+    await logActivity(actorOf(user), 'Hapus barang di belanjaan', `${desc} · alasan: ${alasan}`, { perubahan, alasan });
     if (r.kind === 'kosong') reset();
     else setCart((c) => (r.toQty! <= 0 ? c.filter((x) => x.key !== r.key) : c.map((x) => (x.key === r.key ? { ...x, qty: r.toQty! } : x))));
   };
@@ -270,8 +215,8 @@ function PosMain({ shift, ingatkan }: { shift: any; ingatkan: boolean }) {
   return (
     <div className="pos">
       <section className="pos-l">
-        {shift && <div className="shift-bar"><span className="small muted">Mulai {jam(shift.mulaiAt)}</span><TopButton label="Tutup shift" short="Tutup shift" onClick={() => (cart.length ? toast('Selesaikan belanjaan dulu', 'err') : setClosing(true))} /></div>}
-        {ingatkan && <button className="cash-note" onClick={() => setOpening(true)}><span>Uang awal laci belum diisi</span><b>Isi</b></button>}
+        <LaciIngat />
+        <KerjaBar tahan={() => { if (cart.length) toast('Selesaikan belanjaan dulu', 'err'); return cart.length > 0; }}><button className="ke-laci" onClick={() => go('laci')}>Uang laci</button></KerjaBar>
         <ScanBox big grab autoFocus inputRef={inp} label="Cari obat" placeholder="Scan atau ketik nama obat" value={q} onChange={setQ} onCode={onCode} />
         {!cukup && <p className="cari-k">{q.trim() ? `Ketik ${minHuruf - q.trim().length} huruf lagi` : 'Scan barcodenya, atau ketik nama obat'}</p>}
         {cukup && q.trim() && !results.length && <div className="empty"><b>{angka ? `Kode ${q.trim()} belum terdaftar` : `"${q.trim()}" tidak ditemukan`}</b>{angka && <button className="primary" onClick={() => setKode(q.trim())}>Daftarkan kode ini</button>}</div>}
@@ -285,7 +230,7 @@ function PosMain({ shift, ingatkan }: { shift: any; ingatkan: boolean }) {
                 <div className="prod-h"><b>{p.nama}</b><Gol g={p.golongan} /></div>
                 <div className="prod-m">{st > 0 ? <><span>Sisa {stockText(st, us)}</span>{ed && daysUntil(ed) <= 90 && <span className="warn-c">Kedaluwarsa {tgl(ed)}</span>}</> : <span>Stok habis</span>}{p.tipe === 'racikan' && <span>Racikan</span>}</div>
                 <div className="units">
-                  {us.map((u) => { const n = cart.find((l) => l.key === u.id)?.qty; return (
+                  {us.map((u) => { const n = diCart(u); return (
                     <button key={u.id} className={n ? 'in' : ''} disabled={st < u.isiPcs} onClick={() => add(u)} aria-label={`Tambah 1 ${u.nama} ${p.nama}, ${rp(u.hargaJual)}${n ? `, sudah ${n}` : ''}`}>
                       <span>{u.nama}</span><b>{rp(u.hargaJual)}</b><i className="add" aria-hidden="true">{n || <Icon name="plus" size={14} />}</i>
                     </button>); })}
@@ -314,7 +259,7 @@ function PosMain({ shift, ingatkan }: { shift: any; ingatkan: boolean }) {
                 <button onClick={() => setQty(l.key, l.qty + 1)} aria-label="Tambah">+</button>
                 <span className="amt">{rp(l.net)}</span>
               </div>
-              {ambil[l.key]?.length > 0 && <small className="ambil">Ambil kedaluwarsa {ambil[l.key].map((x) => `${tgl(x.ed)}: ${stockText(x.pcs, cat.unitsOf(l.productId))}`).join(', lalu ')}</small>}
+              {l.ed && <small className="muted">Kedaluwarsa {tgl(l.ed)}</small>}
               {(l.diskonPromo > 0 || l.diskonMember > 0) && <small className="disc">{l.diskonPromo > 0 && `${l.promoNama} −${rp(l.diskonPromo)} `}{l.diskonMember > 0 && `Potongan member −${rp(l.diskonMember)}`}</small>}
             </div>
           ))}
@@ -355,16 +300,18 @@ function PosMain({ shift, ingatkan }: { shift: any; ingatkan: boolean }) {
         }} />}
       {pay && <PayDialog total={total} onClose={() => setPay(false)} onPay={async (metode, dibayar, ref) => {
         try {
-          const sh = await ensureShift(actorOf(user));
-          const sale = await createSale({ items: priced.lines, memberId, memberNama: member?.nama, memberTypeNama: mtype?.nama, memberCara, alasanDiskon, diskonManual, metodeBayar: metode, dibayar, refBayar: ref, actor: actorOf(user), approvedBy: approver && approver.id !== user.id ? actorOf(approver) : null, shiftId: sh.id });
+          // Lupa menekan Mulai kerja tidak menahan jualan: jam mulainya dicatat dari transaksi pertama.
+          const sh = user.isOwner ? null : await mulaiKerja(actorOf(user));
+          const sale = await createSale({ items: priced.lines, memberId, memberNama: member?.nama, memberTypeNama: mtype?.nama, memberCara, alasanDiskon, diskonManual, metodeBayar: metode, dibayar, refBayar: ref, actor: actorOf(user), approvedBy: approver && approver.id !== user.id ? actorOf(approver) : null, shiftId: sh?.id ?? null });
           reset(); setDone(sale);
         } catch (e: any) { toast(e.message, 'err'); }
       }} />}
       {done && <ReceiptModal sale={done} auto onClose={() => { setDone(null); inp.current?.focus(); }} />}
       {kode && <KodeBaru code={kode} cat={cat} onClose={() => setKode('')} onDone={(u) => { setKode(''); setQ(''); if (u) add(u); else toast('Barang tersimpan. Isi stoknya dulu lewat Terima barang', 'err'); }} />}
       {removal && <RemoveDialog r={removal} cart={cart} onClose={() => setRemoval(null)} onOk={(a) => doRemoval(removal, a)} />}
-      {opening && <OpeningCash onClose={() => setOpening(false)} />}
-      {closing && shift && <CloseShift shift={shift} onClose={() => setClosing(false)} />}
+      {pilihEd && <PilihEd u={pilihEd} p={cat.products.find((x) => x.id === pilihEd.productId)} us={cat.unitsOf(pilihEd.productId)}
+        eds={cat.eds(pilihEd.productId).map((e) => ({ ed: e.ed, pcs: e.pcs - pcsDi(pilihEd.productId, e.ed), ada: cart.find((l) => l.key === `${pilihEd.id}|${e.ed}`)?.qty || 0 }))}
+        onPick={(ed) => { add(pilihEd, ed); setPilihEd(null); setTimeout(() => inp.current?.focus(), 50); }} onClose={() => setPilihEd(null)} />}
     </div>
   );
 }

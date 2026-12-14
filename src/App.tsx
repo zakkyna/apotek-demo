@@ -20,6 +20,9 @@ import { Changes, Activity } from './pages/Logs';
 import { Users } from './pages/Users';
 import { Settings } from './pages/Settings';
 import { Watch } from './pages/Watch';
+import { Laci } from './pages/Laci';
+import { Absen } from './pages/Absen';
+import { selesaiKerja, tutupLewatJam } from './lib/absen';
 import { Lapor } from './pages/Lapor';
 import { SyncChip } from './pages/SyncPanel';
 import { APP_MODE } from './platform/host';
@@ -34,9 +37,11 @@ const PAGES: Page[] = [
   { key: 'racikan', label: 'Racikan', short: 'Racikan', icon: 'racik', group: 'Barang', ok: (c) => c('recipe.manage') || c('recipe.produce'), C: Racikan },
   { key: 'opname', label: 'Stock opname', short: 'Opname', icon: 'hitung', group: 'Barang', ok: (c) => c('stock.opname') || c('stock.adjust'), C: Opname },
   { key: 'laporan', label: 'Laporan uang', short: 'Laporan', icon: 'laporan', group: 'Uang', ok: (c) => c('report.view'), C: Reports },
+  { key: 'laci', label: 'Uang laci', short: 'Laci', icon: 'laci', group: 'Uang', ok: (c) => c('sale.create') || c('fraud.view'), C: Laci },
   { key: 'awas', label: 'Pengawasan', short: 'Awasi', icon: 'awas', group: 'Uang', ok: (c) => c('fraud.view'), C: Watch },
   { key: 'utang', label: 'Utang ke distributor', short: 'Utang', icon: 'utang', group: 'Uang', ok: (c) => c('payable.pay'), C: Payables },
   { key: 'member', label: 'Pelanggan & diskon', short: 'Pelanggan', icon: 'tag', group: 'Uang', ok: (c) => c('member.manage') || c('promo.manage'), C: Members },
+  { key: 'absen', label: 'Absensi', short: 'Absensi', icon: 'jam', group: 'Toko', ok: (c) => c('user.manage'), C: Absen },
   { key: 'akun', label: 'Karyawan & izin', short: 'Karyawan', icon: 'kunci', group: 'Toko', ok: (c) => c('user.manage'), C: Users },
   { key: 'perubahan', label: 'Perubahan harga & data', short: 'Perubahan', icon: 'riwayat', group: 'Toko', ok: (c) => c('log.view'), C: Changes },
   { key: 'log', label: 'Aktivitas karyawan', short: 'Aktivitas', icon: 'catatan', group: 'Toko', ok: (c) => c('log.view'), C: Activity },
@@ -90,7 +95,7 @@ export default function App() {
   const [online, setOnline] = useState(navigator.onLine);
   const [page, setPage] = useState(() => location.hash.replace('#', '') || '');
   const [toastMsg, setToast] = useState<{ m: string; k: string } | null>(null);
-  const [appr, setAppr] = useState<{ perm: string; alasan: string; kunci: string; res: (u: any) => void } | null>(null);
+  const [appr, setAppr] = useState<{ perm: string; alasan: string; kunci: string; data?: any; res: (u: any) => void } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const tRef = useRef<any>();
 
@@ -105,14 +110,23 @@ export default function App() {
   const can = useCallback((p: string) => perms.has(p), [perms]);
   const toast = useCallback((m: string, k: 'ok' | 'err' = 'ok') => { setToast({ m, k }); clearTimeout(tRef.current); tRef.current = setTimeout(() => setToast(null), 3500); }, []);
   const go = useCallback((p: string) => { try { location.hash = p; } catch { /* frame */ } setPage(p); setMenuOpen(false); }, []);
-  const approve = useCallback((perm: string, alasan: string, kunci?: string) => {
+  const approve = useCallback((perm: string, alasan: string, kunci?: string, data?: any) => {
     if (perms.has(perm)) return Promise.resolve(user);
-    return new Promise<any>((res) => setAppr({ perm, alasan, kunci: kunci || alasan, res }));
+    return new Promise<any>((res) => setAppr({ perm, alasan, kunci: kunci || alasan, data, res }));
   }, [perms, user]);
   const logout = useCallback(async () => {
+    if (user) await selesaiKerja(user.id, 'keluar');
     if (user) await logActivity({ id: user.id, nama: user.nama }, 'Keluar', `Perangkat ${deviceCode()}`);
     store.del('sessionUser'); setUserId(null);
   }, [user]);
+
+  // Yang lupa menekan Selesai kerja ditutup sendiri begitu jam kerjanya habis.
+  useEffect(() => {
+    if (!settings.id) return;
+    const cek = () => { tutupLewatJam(settings).catch(() => {}); };
+    cek(); const i = setInterval(cek, 30000);
+    return () => clearInterval(i);
+  }, [settings]);
 
   // Halaman lapor dari QR struk: dibuka pelanggan, tanpa login.
   if (page.startsWith('lapor/')) return <Lapor path={page} onBack={() => go('')} />;
@@ -157,7 +171,7 @@ export default function App() {
           <button className={menuOpen || (cur && !bottom.includes(cur)) ? 'act' : ''} aria-expanded={menuOpen} onClick={() => setMenuOpen((v) => !v)}><Icon name="lain" />Lainnya</button>
         </nav>
         {toastMsg && <div className={'toast ' + toastMsg.k} role="status">{toastMsg.m}</div>}
-        {appr && <ApproveDialog perm={appr.perm} alasan={appr.alasan} kunci={appr.kunci} onDone={(u) => { appr.res(u); setAppr(null); }} />}
+        {appr && <ApproveDialog perm={appr.perm} alasan={appr.alasan} kunci={appr.kunci} data={appr.data} onDone={(u) => { appr.res(u); setAppr(null); }} />}
       </div>
     </Ctx.Provider>
   );

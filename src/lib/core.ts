@@ -5,12 +5,13 @@ import { effectivePerms, canApprove } from './perms';
 export type Actor = { id: string; nama: string };
 
 export const ACC = {
-  KAS: '1-101', BANK: '1-102', PERSEDIAAN: '1-201', UTANG: '2-101', MODAL: '3-101', LABA_DITAHAN: '3-201',
-  PENJUALAN: '4-101', RETUR: '4-102', DISKON: '4-103', HPP: '5-101', SELISIH: '5-102', BEBAN: '6-101',
+  KAS: '1-101', BANK: '1-102', LUAR: '1-103', PERSEDIAAN: '1-201', UTANG: '2-101', MODAL: '3-101', LABA_DITAHAN: '3-201',
+  PENJUALAN: '4-101', RETUR: '4-102', DISKON: '4-103', HPP: '5-101', SELISIH: '5-102', SELISIH_KAS: '5-103', BEBAN: '6-101',
 };
 export const ACCOUNTS = [
   { kode: ACC.KAS, nama: 'Uang tunai di laci', tipe: 'aset' },
   { kode: ACC.BANK, nama: 'Uang di rekening (QRIS / EDC)', tipe: 'aset' },
+  { kode: ACC.LUAR, nama: 'Uang tunai di luar laci', tipe: 'aset' },
   { kode: ACC.PERSEDIAAN, nama: 'Nilai stok obat', tipe: 'aset' },
   { kode: ACC.UTANG, nama: 'Utang ke distributor', tipe: 'kewajiban' },
   { kode: ACC.MODAL, nama: 'Modal pemilik', tipe: 'modal' },
@@ -20,6 +21,7 @@ export const ACCOUNTS = [
   { kode: ACC.DISKON, nama: 'Diskon ke pelanggan', tipe: 'kontra' },
   { kode: ACC.HPP, nama: 'Modal barang yang terjual', tipe: 'beban' },
   { kode: ACC.SELISIH, nama: 'Selisih hitung stok', tipe: 'beban' },
+  { kode: ACC.SELISIH_KAS, nama: 'Selisih uang laci', tipe: 'beban' },
   { kode: ACC.BEBAN, nama: 'Biaya operasional', tipe: 'beban' },
 ];
 export const accName = (k: string) => ACCOUNTS.find((a) => a.kode === k)?.nama ?? k;
@@ -31,6 +33,7 @@ export const METODE = [
   { kode: 'edc_bca', nama: 'EDC BCA' },
 ];
 export const metodeNama = (k: string) => METODE.find((m) => m.kode === k)?.nama ?? k;
+/** Uang laci hanya bergerak dari jualan dan tombol Tambah/Ambil uang. Belanja, utang, dan biaya tunai lain dibayar dari luar laci. */
 const cashAcc = (metode: string) => (metode === 'tunai' ? ACC.KAS : ACC.BANK);
 
 export const tx = <T,>(fn: () => Promise<T>) => db.transaction('rw', db.tables, fn);
@@ -110,10 +113,10 @@ export async function stockOf(productId: string, includeExpired = false) {
   return (await batchesOf(productId)).filter((b) => includeExpired || b.ed >= t).reduce((s, b) => s + b.qtyPcs, 0);
 }
 
-/** Alokasi FEFO: batch ED terdekat dulu, batch kedaluwarsa dilewati (kecuali opname). */
-export async function allocate(productId: string, pcs: number, includeExpired = false) {
+/** Alokasi FEFO: batch ED terdekat dulu, batch kedaluwarsa dilewati (kecuali opname). ed diisi = hanya dari tanggal yang dipilih kasir. */
+export async function allocate(productId: string, pcs: number, includeExpired = false, ed?: string) {
   const t = todayYmd();
-  const bs = (await batchesOf(productId)).filter((b) => includeExpired || b.ed >= t);
+  const bs = (await batchesOf(productId)).filter((b) => (includeExpired || b.ed >= t) && (!ed || b.ed === ed));
   const alloc: { batchId: string; pcs: number; cost: number; ed: string }[] = [];
   let need = pcs;
   for (const b of bs) {
@@ -124,7 +127,7 @@ export async function allocate(productId: string, pcs: number, includeExpired = 
   }
   if (need > 0) {
     const p = await db.products.get(productId);
-    throw new Error(`Stok ${p?.nama ?? ''} kurang ${need} pcs (yang belum kedaluwarsa).`);
+    throw new Error(`Stok ${p?.nama ?? ''} kurang ${need} pcs (${ed ? `kedaluwarsa ${ed}` : 'yang belum kedaluwarsa'}).`);
   }
   return alloc;
 }
@@ -159,7 +162,7 @@ export async function nextStrukNo() {
   return `${code}-${yymmdd}-${String(n + 1).padStart(3, '0')}`;
 }
 
-export type CartLineIn = { productId: string; nama: string; unitNama: string; isiPcs: number; qty: number; hargaSatuan: number; diskonPromo: number; diskonMember: number; promoNama?: string; promoId?: string };
+export type CartLineIn = { productId: string; nama: string; unitNama: string; isiPcs: number; qty: number; hargaSatuan: number; diskonPromo: number; diskonMember: number; promoNama?: string; promoId?: string; ed?: string };
 
 export async function createSale(input: {
   items: CartLineIn[]; memberId?: string | null; memberNama?: string | null; memberTypeNama?: string | null;
@@ -178,7 +181,7 @@ export async function createSale(input: {
     let subtotal = 0, dPromo = 0, dMember = 0;
     for (const it of input.items) {
       const qtyPcs = it.qty * it.isiPcs;
-      const alloc = await allocate(it.productId, qtyPcs);
+      const alloc = await allocate(it.productId, qtyPcs, false, it.ed);
       await consume(it.productId, alloc, 'penjualan', 'sale', saleId, input.actor);
       const gross = it.qty * it.hargaSatuan;
       subtotal += gross; dPromo += it.diskonPromo; dMember += it.diskonMember;
@@ -340,7 +343,7 @@ export async function createPurchase(input: {
       if (po) await put('purchaseOrders', { ...po, status: 'diterima', purchaseId: id, diterimaAt: now(), diterimaOleh: input.actor.nama });
     }
     await postJournal('purchase', id, `Faktur ${input.noFaktur} ${sup?.nama ?? ''}`, [
-      { akun: ACC.PERSEDIAAN, debit: total }, { akun: input.metode === 'tunai' ? ACC.KAS : ACC.UTANG, kredit: total },
+      { akun: ACC.PERSEDIAAN, debit: total }, { akun: input.metode === 'tunai' ? ACC.LUAR : ACC.UTANG, kredit: total },
     ]);
     await logActivity(input.actor, ganda ? 'Input faktur PBF (nomor ganda)' : 'Input faktur PBF', `${input.noFaktur} · ${sup?.nama} · ${input.metode} · ${total}${harga.length ? ` · ${harga.length} harga beli berubah` : ''}${ganda ? ` · nomor sama dengan faktur tanggal ${ganda.tglFaktur}` : ''}`, { perubahan: harga });
     return p;
@@ -355,7 +358,7 @@ export async function payPayable(purchaseId: string, jumlah: number, metode: 'tu
     const pay = await put('payablePayments', { purchaseId, tanggal: ymd(now()), jumlah, metode, userNama: actor.nama });
     const terbayar = p.terbayar + jumlah;
     await put('purchases', { ...p, terbayar, status: terbayar >= p.total ? 'lunas' : 'sebagian' });
-    await postJournal('payable', pay.id, `Bayar utang ${p.noFaktur}`, [{ akun: ACC.UTANG, debit: jumlah }, { akun: metode === 'tunai' ? ACC.KAS : ACC.BANK, kredit: jumlah }]);
+    await postJournal('payable', pay.id, `Bayar utang ${p.noFaktur}`, [{ akun: ACC.UTANG, debit: jumlah }, { akun: metode === 'tunai' ? ACC.LUAR : ACC.BANK, kredit: jumlah }]);
     await logActivity(actor, 'Bayar utang PBF', `${p.noFaktur} · ${p.supplierNama} · ${jumlah}`);
   });
 }
@@ -459,8 +462,8 @@ export async function saveOpname(items: { productId: string; nama: string; fisik
 export async function addExpense(e: { kategori: string; jumlah: number; keterangan: string; jenis: 'beban' | 'modal' }, actor: Actor) {
   return tx(async () => {
     const x = await put('expenses', { ...e, tanggal: ymd(now()), userNama: actor.nama });
-    if (e.jenis === 'modal') await postJournal('modal', x.id, `Setoran modal: ${e.keterangan}`, [{ akun: ACC.KAS, debit: e.jumlah }, { akun: ACC.MODAL, kredit: e.jumlah }]);
-    else await postJournal('expense', x.id, `${e.kategori}: ${e.keterangan}`, [{ akun: ACC.BEBAN, debit: e.jumlah }, { akun: ACC.KAS, kredit: e.jumlah }]);
+    if (e.jenis === 'modal') await postJournal('modal', x.id, `Setoran modal: ${e.keterangan}`, [{ akun: ACC.LUAR, debit: e.jumlah }, { akun: ACC.MODAL, kredit: e.jumlah }]);
+    else await postJournal('expense', x.id, `${e.kategori}: ${e.keterangan}`, [{ akun: ACC.BEBAN, debit: e.jumlah }, { akun: ACC.LUAR, kredit: e.jumlah }]);
     await logActivity(actor, e.jenis === 'modal' ? 'Catat modal' : 'Catat biaya', `${e.kategori} · ${e.jumlah}`);
   });
 }

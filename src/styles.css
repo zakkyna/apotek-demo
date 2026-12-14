@@ -331,15 +331,26 @@ section.card { margin: 12px 0; }
 .agenda .when.t b { font: 600 1rem/1.3 var(--num); }
 
 /* ---------- Kasir ---------- */
-.pos { display: grid; grid-template-columns: minmax(0, 1fr) 400px; height: 100%; }
+/* Belanjaan selebar kolom cari barang */
+.pos { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); height: 100%; }
 .pos-l { padding: 16px 24px 24px; overflow-y: auto; }
-.pos-r { background: var(--surface-2); display: flex; flex-direction: column; min-height: 0; padding: 16px 16px 26px; }
-.shift-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -8px 0 4px; }
-.shift-bar button { min-height: 40px; margin-right: -16px; }
-/* Pengingat satu baris: seluruhnya bisa ditekan, tidak menghalangi jualan */
-.cash-note { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px; margin: 0 0 8px; padding: 0 14px; border: 0; border-radius: var(--r-m); background: var(--amber-soft); color: var(--ink); font-weight: 400; text-align: left; }
-.cash-note b { text-decoration: underline; text-underline-offset: 3px; }
-.shift-open h2 { margin: 0; font: 400 1.75rem/1.15 var(--display); }
+.pos-r { background: var(--surface-2); display: flex; flex-direction: column; min-height: 0; padding: 16px 24px 26px; }
+.kerja { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin: 0 0 8px; }
+.kerja > span { margin-right: auto; color: var(--muted); font-size: .9375rem; }
+.kerja button { min-height: 44px; padding: 0 14px; } .kerja.belum .primary { flex: 1; min-height: 48px; }
+/* Pengingat laci: kartu kuningan penuh, satu-satunya bidang pekat di halaman, supaya tidak terlewat */
+.laci-ingat { display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; padding: 14px 16px; margin: 0 0 12px; border-radius: var(--r-m); background: var(--brass); color: #1c1708; }
+.laci-ingat div { display: flex; flex-direction: column; min-width: 0; } .laci-ingat b { font-size: 1.1875rem; line-height: 1.3; } .laci-ingat span { line-height: 1.4; }
+.laci-ingat button { flex: none; min-height: 48px; padding: 0 20px; background: var(--bottle); border-color: var(--bottle); color: #fff; } .laci-ingat button:hover:not(:disabled) { background: var(--bottle-deep); color: #fff; }
+.laci-e { display: flex; flex-direction: column; padding: 24px 28px; margin: 0 0 12px; max-width: 560px; } .laci-e b { font: 600 2.5rem/1.2 var(--num); letter-spacing: -.02em; } .laci-e span, .laci-e small { color: var(--muted); font-size: 1rem; }
+.laci-a { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 0 0 20px; max-width: 760px; } .laci-a button { min-height: 52px; white-space: normal; }
+.laci-hasil { display: flex; flex-direction: column; padding: 20px; margin: 0 0 16px; border-radius: var(--r-m); color: #fff; background: #1b7046; } .laci-hasil b { font: 600 1.875rem/1.2 var(--num); } .laci-hasil.kurang { background: #b3261e; } .laci-hasil.lebih { background: #855a12; }
+.uang-in { font: 600 1.375rem/1.2 var(--num); min-height: 56px; } .nw { white-space: nowrap; }
+.tap-r { cursor: pointer; } .hapus-b { margin: 4px 0 12px; padding-left: 0; }
+.ed-t { font-size: 1.0625rem; margin: 0 0 12px; } .ed-p { display: flex; flex-direction: column; gap: 8px; }
+.ed-p button { display: grid; grid-template-columns: 1fr auto; justify-items: start; gap: 0 12px; height: auto; min-height: 64px; padding: 10px 16px; text-align: left; white-space: normal; font-weight: 400; } .ed-p b { font-size: 1.1875rem; } .ed-p span { grid-column: 1; color: var(--muted); } .ed-p small { grid-column: 2; grid-row: 1; color: var(--amber); font-weight: 600; align-self: center; }
+.ed-p button:active:not(:disabled) * { color: inherit; }
+.jam-l { display: flex; flex-direction: column; gap: 8px; } .jam-i { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px; gap: 8px; align-items: end; max-width: 460px; }
 .search { min-height: 56px; font-size: 18px; flex: 1; border-color: var(--ink); }
 .grid { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); margin-top: 8px; }
 /* Satu obat = satu muka laci */
@@ -525,7 +536,6 @@ section.card { margin: 12px 0; }
   .kpis, .health { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .kpi:nth-child(odd) { padding-left: 0; border-left: 0; } .kpi:nth-child(even) { border-left: 1px solid var(--line-2); padding-left: 20px; }
   .kpi:nth-child(n+3) { border-top: 1px solid var(--line-2); }
-  .pos { grid-template-columns: minmax(0, 1fr) 352px; }
   .today-e .in { grid-template-columns: minmax(0, 1fr); grid-template-areas: "uang" "fakta" "aksi"; grid-template-rows: none; }
   .sum dd.tot { font-size: 1.875rem; }
 }
@@ -575,7 +585,7 @@ section.card { margin: 12px 0; }
   .methods button { padding: 6px 12px; }
 
   /* Kasir */
-  .pos { grid-template-columns: minmax(0, 1fr); height: auto; } .pos-l { padding: 4px 12px 88px; overflow: visible; } .shift-bar { display: none; }
+  .pos { grid-template-columns: minmax(0, 1fr); height: auto; } .pos-l { padding: 4px 12px 88px; overflow: visible; }
   .grid { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); margin: 4px -6px 0; padding: 4px; gap: 2px; }
   .units { flex-direction: row; flex-wrap: wrap; } .units button { flex: 1 1 0; min-width: 30%; min-height: 52px; flex-direction: column; justify-content: center; align-items: flex-start; gap: 0; line-height: 1.2; box-shadow: -1px 0 0 var(--line); } .units button span { font-size: .875rem; color: var(--muted); } .units button:active span { color: inherit; }
   .units button { position: relative; } .units button > b { margin-left: 0; } .units .add { position: absolute; right: 8px; top: 6px; min-width: 20px; height: 20px; padding: 0 4px; font-size: .8125rem; }
@@ -668,7 +678,6 @@ section.card { margin: 12px 0; }
 .baru-b { border-style: dashed; color: var(--primary); width: 100%; }
 .kode { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 1.125rem; overflow-wrap: anywhere; }
 .temu { display: flex; flex-direction: column; padding: 12px 16px; margin: 12px 0; background: var(--primary-soft); border-radius: var(--r-m); } .temu b { font-size: 1.125rem; }
-.ambil { display: block; color: var(--blue); line-height: 1.35; }
 
 /* ---------- Minta izin ---------- */
 .izin { display: flex; flex-direction: column; gap: 1px; background: var(--amber-soft); border-bottom: 1px solid var(--line-2); max-height: 45vh; overflow-y: auto; flex: none; }
@@ -724,6 +733,7 @@ section.card { margin: 12px 0; }
 .kartu { display: flex; align-items: center; gap: 16px; } .kartu .qr { width: 132px; flex: none; background: #fff; padding: 4px; border-radius: var(--r-s); } .kartu > div { display: flex; flex-direction: column; min-width: 0; } .kartu b { font-size: 1.125rem; } .kartu code { font: 600 1rem var(--num); }
 
 @media (max-width: 860px) {
+  .laci-ingat { flex-direction: column; align-items: stretch; } .laci-e { padding: 18px 20px; } .laci-e b { font-size: 2rem; } .laci-a { grid-template-columns: repeat(2, minmax(0, 1fr)); } .laci-a button:last-child:nth-child(odd) { grid-column: 1 / -1; }
   .pos-l > .scanbox.big { top: 0; margin: 4px 0 8px; } .scanbox.big input { min-height: 50px; font-size: 1rem; }
   .izin-i { flex-direction: column; align-items: stretch; padding: 10px 16px; } .izin-i .row button { flex: 1; } .izin > .link { margin: 0 16px 8px; }
 }
