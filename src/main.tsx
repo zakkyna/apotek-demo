@@ -1,7 +1,7 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { initDb } from './db';
-import { buangDataContoh } from './lib/setup';
+import { sesuaikanDemoLama } from './lib/setup';
 import App from './App';
 import { APP_MODE } from './platform/host';
 import { Boot } from './pages/Connect';
@@ -16,7 +16,7 @@ import './styles.css';
     installErrorCapture();
     if (APP_MODE === 'demo') {
       await initDb();
-      await buangDataContoh();
+      await sesuaikanDemoLama();
       createRoot(root).render(<App />);
     } else {
       // Mode terpasang: database perangkat sendiri, data dari server induk.

@@ -254,15 +254,18 @@ section.card { margin: 12px 0; }
 .su-dots i.on { background: var(--brass); }
 .su-b { display: grid; grid-template-columns: minmax(0, 520px) minmax(0, 1fr); gap: 32px; align-items: start; padding: 0 clamp(20px, 5vw, 80px) 40px; }
 .su-f { --blue: #1f5a9c; padding: 28px; } .su-f label { margin: 0 0 16px; } .su-f input { min-height: 52px; font-size: 1.125rem; }
-.su-f .su-pin { max-width: 168px; letter-spacing: .3em; font-weight: 600; } .su-f .su-uang { font-size: 1.75rem; font-weight: 600; min-height: 64px; }
-.su-h { margin: -4px 0 16px; } .su-f .err { margin: 0 0 12px; }
+.su-2p { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .su-2p label { min-width: 0; }
+.su-qr { width: 208px; margin: 0 auto 16px; background: #fff; } .su-qr svg { display: block; width: 100%; height: auto; } .su-app { width: 100%; margin: 0 0 8px; } .su-man { margin: 0 0 16px; } .su-man summary { min-height: 40px; display: flex; align-items: center; cursor: pointer; color: var(--primary); text-decoration: underline; text-underline-offset: 3px; } .su-man code { font: 600 1rem/1.5 "Source Code Pro", monospace; overflow-wrap: anywhere; user-select: all; }
+.su-bagi { list-style: none; margin: 0 0 16px; padding: 0; } .su-bagi li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); } .su-bagi b { font-size: 1.25rem; overflow-wrap: anywhere; } .su-bagi span { color: var(--muted); }
+.su-f .su-pin { max-width: 200px; letter-spacing: .3em; font-weight: 600; }
+.su-h { margin: 0 0 16px; } .su-f .err { margin: 0 0 12px; }
 .su-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0 0 20px; }
 .su-2 button { flex-direction: column; gap: 0; min-height: 60px; padding: 8px; white-space: normal; line-height: 1.25; } .su-2 small { font-weight: 400; color: var(--muted); }
 .su-2 button.act { background: var(--primary-soft); border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); }
 .su-ok { width: 100%; min-height: 56px; font-size: 1.125rem; } .su-k { display: flex; justify-content: center; gap: 8px; margin-top: 8px; } .su-k:empty { display: none; }
 .cabinet.su-org { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); padding: 0; background: none; } .su-org .drawer { min-height: 168px; padding: 16px 16px 52px; } .su-org .drawer .etiket b { font-size: 1.625rem; }
 .su-struk { display: flex; justify-content: center; color-scheme: light; } .su-struk .receipt { margin: 0; border: 0; filter: drop-shadow(0 8px 16px rgb(0 0 0 / .35)); }
-.tek-b { display: flex; justify-content: space-between; padding: 4px clamp(4px, 4vw, 64px); } .tek-b button { color: var(--muted); font-weight: 400; }
+.tek-b { display: flex; padding: 4px clamp(4px, 4vw, 64px); } .tek-b button { color: var(--muted); font-weight: 400; }
 .rw-h h3 { flex: 1 0 auto; margin: 0; }
 .rw-l { list-style: none; margin: 12px 0 0; padding: 0; } .rw-l li { padding: 8px 0; border-top: 1px solid var(--line); } .rw-l code, .rw-l pre { display: block; font: 400 .8125rem/1.45 "Source Code Pro", monospace; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--muted); margin: 4px 0 0; }
 .rw-l summary { display: flex; align-items: flex-start; gap: 12px; min-height: var(--tap); cursor: pointer; list-style: none; } .rw-l summary > span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; } .rw-l summary small { display: block; }
@@ -275,9 +278,9 @@ section.card { margin: 12px 0; }
   linear-gradient(#134437, #0f3c30); }
 .pin-view { display: grid; grid-template-columns: minmax(0, 560px) 320px; gap: 32px; align-items: center; padding: 8px clamp(20px, 5vw, 80px) 48px; }
 .pin-who { padding: 32px 24px; text-align: center; width: 100%; align-self: stretch; display: flex; flex-direction: column; justify-content: center; }
-.pin-who b { display: block; font: 400 3rem/1.05 var(--display); }
+.pin-who b { overflow-wrap: anywhere; display: block; font: 400 3rem/1.05 var(--display); }
 .pin-who small { font-size: 1.0625rem; color: var(--muted); }
-.pin-slots { position: relative; display: flex; justify-content: center; gap: 16px; margin: 24px 0 4px; }
+.pin-slots { position: relative; display: flex; justify-content: center; gap: clamp(8px, 2vw, 16px); margin: 24px 0 4px; }
 .pin-slots i { width: 40px; height: 44px; border-bottom: 2px solid #0d3a2f; display: grid; place-items: center; }
 .pin-slots i.on::before { content: ""; width: 14px; height: 14px; border-radius: 50%; background: #0d3a2f; }
 .pin { position: absolute; inset: 0; opacity: 0; height: 100%; cursor: default; }

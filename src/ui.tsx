@@ -5,6 +5,7 @@ import { db, put } from './db';
 import { permName } from './lib/perms';
 import { logActivity } from './lib/core';
 import { approversOf, askApproval, cancelRequest, ambilPersetujuan } from './lib/izin';
+import { cobaPin } from './lib/masuk';
 import { PILIHAN, rentang, teksRentang, type Rentang } from './lib/rentang';
 
 export type AppCtx = {
@@ -22,7 +23,7 @@ export type AppCtx = {
 export const Ctx = createContext<AppCtx>(null as any);
 export const useApp = () => useContext(Ctx);
 /** PIN akun contoh, hanya ditampilkan selama belum diganti. */
-const DEMO_PIN: Record<string, string> = { Rina: '9999', Dimas: '2222', Sari: '1111', Andi: '3333' };
+const DEMO_PIN: Record<string, string> = { Rina: '909090', Dimas: '202020', Sari: '101010', Andi: '303030' };
 export const demoPin = (u: any) => (u && DEMO_PIN[u.nama.split(' ')[0]] === u.pin ? u.pin : null);
 export const actorOf = (u: any) => ({ id: u.id, nama: u.nama });
 
@@ -75,7 +76,8 @@ export function ApproveDialog({ perm, alasan, kunci, data, onDone }: { perm: str
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     const u = users?.find((x) => x.id === uid);
-    if (!u || u.pin !== pin) { setErr('PIN salah'); return; }
+    if (!u) return;
+    try { await cobaPin(u.username, pin); } catch (x: any) { setPin(''); return setErr(u.pin ? x.message.replace('Username atau PIN', 'PIN') : `${u.nama} belum membuat PIN`); }
     if (reqId) await cancelRequest(reqId);
     await logActivity({ id: u.id, nama: u.nama }, 'Persetujuan', `${user.nama} · ${permName(perm)} · ${alasan}`);
     done(u);
@@ -97,7 +99,7 @@ export function ApproveDialog({ perm, alasan, kunci, data, onDone }: { perm: str
         </div>
       </> : <form onSubmit={submit} className="stack-f">
         {users.length > 1 && <label>Siapa yang mengizinkan<select value={uid} onChange={(e) => setUid(e.target.value)}>{users.map((u) => <option key={u.id} value={u.id}>{u.nama}</option>)}</select></label>}
-        <label>PIN {users.length === 1 ? users[0].nama : ''}<input type="password" inputMode="numeric" autoFocus value={pin} onChange={(e) => { setPin(e.target.value); setErr(''); }} /></label>
+        <label>PIN {users.length === 1 ? users[0].nama : ''}<input type="password" inputMode="numeric" maxLength={6} autoFocus value={pin} onChange={(e) => { setPin(e.target.value); setErr(''); }} /></label>
         {err ? <p className="err">{err}</p> : contoh && <p className="muted small">PIN akun contoh: {contoh}</p>}
         <div className="row end"><button type="button" className="ghost" onClick={() => setCara('kirim')}>Kembali</button><button className="primary">Izinkan</button></div>
       </form>}

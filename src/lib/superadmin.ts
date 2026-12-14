@@ -1,34 +1,11 @@
 /*
- * Superadmin: akun penyedia aplikasi, di atas pemilik. Bisa semua yang pemilik bisa, ditambah Perawatan
- * (catatan error, pemeriksaan data, cadangan) dan mengubah akun pemilik. Masuknya dengan kunci panjang, bukan PIN,
- * dan selalu tercatat di Aktivitas karyawan.
+ * Superadmin: akun pengembang aplikasi, di atas pemilik. Bisa semua yang pemilik bisa, ditambah Perawatan
+ * (catatan error, pemeriksaan data, cadangan) dan mereset PIN pemilik. Kegiatannya tercatat di Aktivitas karyawan.
  */
 import { db, put, deviceCode, now, TABLE_NAMES } from '../db';
 import { clientLog, takeLogs } from '../platform/clientLog';
 import { logActivity, type Actor } from './core';
-import { KUNCI } from './superadmin-key';
 import { checkIntegrity } from '../../server/integrity.mjs';
-
-export const SUPER_ID = 'superadmin';
-const bytes = (h: string) => new Uint8Array(h.match(/../g)!.map((x) => parseInt(x, 16)));
-
-export async function cekKunci(kunci: string, k = KUNCI) {
-  const s = globalThis.crypto?.subtle;
-  if (!s) throw new Error('Buka lewat alamat https untuk masuk sebagai superadmin.');
-  const bahan = await s.importKey('raw', new TextEncoder().encode(kunci.toLowerCase().replace(/[^a-z0-9]/g, '')), 'PBKDF2', false, ['deriveBits']);
-  const h = new Uint8Array(await s.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: bytes(k.garam), iterations: k.putaran }, bahan, 256));
-  return bytes(k.hash).every((x, i) => x === h[i]);
-}
-
-const barisSuper = () => ({ id: SUPER_ID, nama: 'Superadmin', username: SUPER_ID, pin: null, roles: [], extraPerms: [], revokedPerms: [], isOwner: true, isSuper: true, aktif: true });
-
-/** Akunnya baru dibuat di perangkat ini saat pertama kali dipakai. */
-export async function masukSuper(kunci: string, k = KUNCI): Promise<string> {
-  if (!(await cekKunci(kunci, k))) throw new Error('Kunci salah');
-  if (!(await db.users.get(SUPER_ID))) await put('users', barisSuper());
-  await logActivity({ id: SUPER_ID, nama: 'Superadmin' }, 'Masuk', `Perangkat ${deviceCode()}`);
-  return SUPER_ID;
-}
 
 const semuaBaris = async () => { const t: Record<string, any[]> = {}; for (const n of TABLE_NAMES) t[n] = await (db as any)[n].toArray(); return t; };
 
@@ -38,8 +15,11 @@ export async function periksaData(): Promise<{ count: number; problems: any[] }>
 }
 
 // ---------- Cadangan ----------
+/** Tanpa PIN, akun superadmin, dan rahasia authenticator: file ini bisa berpindah tangan. */
 export async function buatCadangan(actor: Actor) {
-  const isi = { app: 'apotek', dibuatAt: now(), perangkat: deviceCode(), browser: globalThis.navigator?.userAgent || '', error: takeLogs(200), tabel: await semuaBaris() };
+  const tabel = await semuaBaris();
+  tabel.users = tabel.users.filter((u) => !u.isSuper).map((u) => ({ ...u, pin: null }));
+  const isi = { app: 'apotek', dibuatAt: now(), perangkat: deviceCode(), browser: globalThis.navigator?.userAgent || '', error: takeLogs(200), tabel };
   await logActivity(actor, 'Unduh cadangan', `Perangkat ${deviceCode()}`);
   return JSON.stringify(isi);
 }
@@ -54,11 +34,13 @@ export function bacaCadangan(teks: string) {
   return d as { dibuatAt: number; perangkat: string; browser: string; error: any[]; tabel: Record<string, any[]> };
 }
 
-/** Ganti seluruh data perangkat ini dengan isi cadangan. Semua atau tidak sama sekali. */
+/** Ganti seluruh data perangkat ini dengan isi cadangan. Semua atau tidak sama sekali. Superadmin dan PIN di perangkat ini dipertahankan. */
 export async function pulihkanCadangan(d: ReturnType<typeof bacaCadangan>, actor: Actor) {
   await db.transaction('rw', db.tables, async () => {
+    const sini = await db.users.toArray();
     for (const n of TABLE_NAMES) { await (db as any)[n].clear(); await (db as any)[n].bulkPut(d.tabel[n] || []); }
-    await put('users', barisSuper());
+    for (const u of await db.users.toArray()) await put('users', { ...u, pin: sini.find((x) => x.id === u.id)?.pin || null });
+    for (const u of sini) if (u.isSuper) await put('users', u);
     await logActivity(actor, 'Pulihkan cadangan', `Dari perangkat ${d.perangkat}`);
   });
   clientLog('info', 'cadangan dipulihkan', { dari: d.perangkat, dibuatAt: d.dibuatAt });

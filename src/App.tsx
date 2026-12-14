@@ -7,7 +7,7 @@ import { IzinBar } from './pages/Izin';
 import { Ctx, ApproveDialog, Icon, Cross, type AppCtx } from './ui';
 import { Login } from './pages/Login';
 import { Setup } from './pages/Setup';
-import { MasukSuper, Perawatan } from './pages/Perawatan';
+import { Perawatan } from './pages/Perawatan';
 import { Pos } from './pages/Pos';
 import { History } from './pages/History';
 import { Products } from './pages/Products';
@@ -48,9 +48,9 @@ const PAGES: Page[] = [
   { key: 'perubahan', label: 'Perubahan harga & data', short: 'Perubahan', icon: 'riwayat', group: 'Toko', ok: (c) => c('log.view'), C: Changes },
   { key: 'log', label: 'Aktivitas karyawan', short: 'Aktivitas', icon: 'catatan', group: 'Toko', ok: (c) => c('log.view'), C: Activity },
   { key: 'pengaturan', label: 'Pengaturan', short: 'Atur', icon: 'atur', group: 'Toko', ok: (_c, u) => !!u?.isOwner, C: Settings },
-  { key: 'perawatan', label: 'Perawatan', short: 'Rawat', icon: 'atur', group: 'Teknisi', ok: (_c, u) => !!u?.isSuper, C: Perawatan },
+  { key: 'perawatan', label: 'Perawatan', short: 'Rawat', icon: 'atur', group: 'Pengembang', ok: (_c, u) => !!u?.isSuper, C: Perawatan },
 ];
-const GROUPS = ['Jualan', 'Barang', 'Uang', 'Toko', 'Teknisi'];
+const GROUPS = ['Jualan', 'Barang', 'Uang', 'Toko', 'Pengembang'];
 
 
 /**
@@ -134,13 +134,12 @@ export default function App() {
 
   // Halaman lapor dari QR struk: dibuka pelanggan, tanpa login.
   if (page.startsWith('lapor/')) return <Lapor path={page} onBack={() => go('')} />;
-  if (page === 'superadmin') return <MasukSuper onMasuk={(id) => { store.set('sessionUser', id); setUserId(id); go('perawatan'); }} onBatal={() => go('')} />;
-  // Data masih kosong: pemilik menyiapkan apoteknya dulu. Aplikasi terpasang mendapat datanya dari server induk.
+  // Data masih kosong: superadmin menyiapkan apoteknya dulu. Sebelum authenticator terpasang belum ada yang bisa masuk. Aplikasi terpasang mendapat datanya dari server induk.
   if (APP_MODE === 'demo') {
     if (set0 === undefined || (userId && user === undefined)) return null;
-    if ((!set0 || set0.setup) && !user?.isSuper) return <Setup settings={set0} onSelesai={(id) => { setUserId(id); go('produk'); }} />;
+    if (!set0 || set0.setup?.langkah <= 2 || (set0.setup && user?.isSuper)) return <Setup settings={set0} onMasuk={setUserId} onSelesai={() => { store.del('sessionUser'); setUserId(null); go(''); }} />;
   }
-  if (!userId || user === null) return <Login onTeknisi={() => go('superadmin')} onLogin={(id) => { store.set('sessionUser', id); setUserId(id); }} online={online} />;
+  if (!userId || user === null) return <Login onLogin={(id) => { store.set('sessionUser', id); setUserId(id); }} online={online} />;
   if (user === undefined) return <p className="pad">Sebentar…</p>;
 
   const visible = PAGES.filter((p) => p.ok(can, user));
@@ -149,7 +148,7 @@ export default function App() {
   const bottomKeys = user.isOwner ? ['beranda', 'kasir', 'laporan', 'produk'] : ['beranda', 'kasir', 'transaksi', 'produk'];
   const bottom = visible.filter((p) => bottomKeys.includes(p.key)).slice(0, 4);
   const nama = user.nama.replace(/\s*\(.*\)\s*$/, '');
-  const peran = user.isSuper ? 'Teknisi' : user.isOwner ? 'Pemilik' : (user.roles || []).map((r: string) => roles.find((x) => x.kode === r)?.nama || r).join(' + ');
+  const peran = user.isSuper ? 'Pengembang' : user.isOwner ? 'Pemilik' : (user.roles || []).map((r: string) => roles.find((x) => x.kode === r)?.nama || r).join(' + ');
 
   return (
     <Ctx.Provider value={ctx}>

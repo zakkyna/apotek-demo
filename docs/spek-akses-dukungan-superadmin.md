@@ -24,6 +24,7 @@ Pengembang tidak perlu masuk ke tiap apotek untuk melacak masalah.
 | Tindakan | Superadmin |
 | --- | --- |
 | Persiapan awal, pengaturan, printer | boleh |
+| Membuat username pemilik dan karyawan | boleh, tanpa PIN-nya |
 | Reset PIN pemilik dan karyawan | boleh, pemilik diberi tahu |
 | Melihat catatan error dan pemeriksaan data | boleh |
 | Melihat penjualan, uang, dan pelanggan | perlu izin pemilik |
@@ -33,8 +34,6 @@ Pengembang tidak perlu masuk ke tiap apotek untuk melacak masalah.
 Izin pemilik memakai alur minta izin yang sudah ada: superadmin mengirim permintaan beserta alasannya, pemilik menyetujui dari layarnya.
 Izin berlaku terbatas (usulan: 2 jam) dan bisa dicabut kapan saja.
 
-Pengecualian yang perlu diputuskan: bila pemilik lupa PIN, ia tidak bisa menyetujui dari aplikasi. Usulan: pemilik dihubungi lewat nomor yang tercatat di kontrak sebelum PIN-nya direset.
-
 ## Tercatat dan terlihat
 
 - Setiap kali superadmin masuk, keluar, dan mengubah sesuatu, catatannya masuk ke Aktivitas yang sama dengan karyawan.
@@ -43,10 +42,37 @@ Pengecualian yang perlu diputuskan: bila pemilik lupa PIN, ia tidak bisa menyetu
 
 ## Cara masuk
 
-- Kata sandi kuat ditambah 2FA (kode dari aplikasi di HP), bukan PIN.
-- Diperiksa di server, dengan batas percobaan.
-- Kata sandi berbeda untuk tiap apotek, supaya satu yang bocor tidak membuka semuanya.
-- Sesi berakhir sendiri setelah 30 menit tidak dipakai.
+Semua orang masuk dengan **username + PIN 6 angka**. Layar masuk tidak menampilkan daftar akun.
+
+- Superadmin ditambah **kode dari aplikasi authenticator** (Google Authenticator dan sejenisnya), bukan OTP email.
+- Akun superadmin hanya untuk pengembang aplikasi, tidak diberikan ke pemilik atau karyawan.
+- PIN yang mudah ditebak (111111, 123456) ditolak. Salah lima kali: tunggu satu menit.
+- PIN dan authenticator superadmin berbeda untuk tiap apotek, supaya satu yang bocor tidak membuka semuanya.
+- Di versi terpasang semuanya diperiksa di server, dan PIN disimpan teracak, bukan apa adanya.
+- Sesi superadmin berakhir sendiri setelah 30 menit tidak dipakai (usulan).
+- **TBD**: cara masuk bila HP berisi authenticator hilang. Usulan: kode cadangan sekali pakai yang disimpan saat pemasangan.
+
+## Persiapan awal
+
+Dilakukan superadmin, bukan pemilik:
+1. Superadmin membuat username dan PIN-nya.
+2. Scan QR dengan aplikasi authenticator, lalu ketik satu kode untuk memastikan berhasil.
+3. Nama apotek.
+4. Username pemilik.
+5. Username karyawan dan tugasnya.
+6. Bentuk struk.
+7. Daftar username untuk dibagikan.
+
+Superadmin tidak membuat PIN orang lain. Pemilik dan karyawan membuat PIN sendiri saat pertama masuk.
+
+**TBD**: sebelum PIN dibuat, siapa pun yang tahu username itu bisa membuat PIN-nya lebih dulu. Usulan: kode awal sekali pakai yang diberikan bersama username.
+
+## Ganti username dan reset PIN
+
+- Pemilik bisa mengganti username dan PIN karyawannya, atau menghapus PIN supaya karyawan membuat yang baru.
+- PIN pemilik yang lupa direset oleh superadmin. Pemilik lalu membuat PIN baru saat masuk berikutnya.
+- **TBD**: cara memastikan yang meminta reset memang pemiliknya. Usulan: telepon nomor yang tercatat di kontrak sebelum mereset.
+- Semuanya tercatat di Aktivitas, tanpa angka PIN-nya.
 
 ## Desktop dan mini server
 
@@ -62,7 +88,10 @@ Disebutkan bahwa: pengembang punya akses dukungan; untuk apa saja; data apa yang
 | | Prototype | Versi terpasang |
 | --- | --- | --- |
 | Wewenang | semua yang pemilik bisa, ditambah Perawatan | terbatas seperti tabel di atas |
-| Masuk | satu kunci panjang, diperiksa di browser | kata sandi + 2FA, diperiksa di server |
+| Masuk | username + PIN + authenticator, diperiksa di browser | sama, diperiksa di server |
+| Penyimpanan PIN dan rahasia authenticator | apa adanya di browser | teracak atau terenkripsi di server |
+| Reset PIN pemilik | langsung, hanya tercatat di Aktivitas | pemilik diberi tahu |
+| Sesi superadmin | sampai keluar | berakhir setelah 30 menit |
 | Error | dilihat di perangkat itu | terkumpul di satu tempat |
 | Data penjualan dan cadangan | langsung terbuka | perlu izin pemilik |
 | Dari jauh | tidak bisa; klien mengirim file data | bisa, selama ada koneksi |

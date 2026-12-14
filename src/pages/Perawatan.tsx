@@ -5,33 +5,12 @@ import { useApp, actorOf, useAsync, Badge, Confirm, Empty, Icon } from '../ui';
 import { jam, num, ymd } from '../lib/fmt';
 import { download } from '../lib/report';
 import { logActivity } from '../lib/core';
-import { bacaCadangan, buatCadangan, masukSuper, periksaData, pulihkanCadangan } from '../lib/superadmin';
+import { bacaCadangan, buatCadangan, periksaData, pulihkanCadangan } from '../lib/superadmin';
 import { clearLogs, takeLogs } from '../platform/clientLog';
 import { APP_MODE } from '../platform/host';
 
 const waktu = jam;
 export const unduhCadangan = async (a: { id: string; nama: string }) => download(`apotek-${deviceCode()}-${ymd(Date.now())}.json`, await buatCadangan(a), 'application/json');
-
-/** Pintu masuk superadmin: kunci panjang, bukan PIN. */
-export function MasukSuper({ onMasuk, onBatal }: { onMasuk: (id: string) => void; onBatal: () => void }) {
-  const [k, setK] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
-  const masuk = async (e: React.FormEvent) => {
-    e.preventDefault(); if (busy) return; setBusy(true); setErr('');
-    try { onMasuk(await masukSuper(k)); } catch (x: any) { setErr(x.message); } finally { setBusy(false); }
-  };
-  return (
-    <div className="login setup-l">
-      <header className="sign"><h1>Superadmin</h1><h2>Untuk teknisi aplikasi</h2></header>
-      <div className="su-b"><form className="etiket su-f" onSubmit={masuk}>
-        <label>Kunci<input type="password" autoFocus autoComplete="off" autoCapitalize="none" value={k} onChange={(e) => { setK(e.target.value); setErr(''); }} /></label>
-        {err && <p className="err" role="alert">{err}</p>}
-        <button className="primary su-ok" disabled={!k.trim() || busy}>Masuk</button>
-        <div className="su-k"><button type="button" className="ghost" onClick={onBatal}>Kembali</button></div>
-      </form></div>
-      <div className="rest" aria-hidden="true" />
-    </div>
-  );
-}
 
 /** Perawatan: dibuka superadmin saat ada laporan error dari apotek. */
 export function Perawatan() {
@@ -64,7 +43,7 @@ export function Perawatan() {
         <input ref={file} type="file" accept=".json,application/json" hidden onChange={(e) => pilih(e.target.files?.[0])} />
       </section>
 
-      <section className="card"><h3>Akun</h3><div className="row"><button onClick={() => go('akun')}>Ubah PIN pemilik atau karyawan</button></div></section>
+      <section className="card"><h3>Akun</h3><div className="row"><button onClick={() => go('akun')}>Reset PIN pemilik atau karyawan</button></div></section>
 
       <section className="card"><h3>Perangkat ini</h3>
         <dl className="rw-d"><dt>Versi</dt><dd>{version}</dd><dt>Kode</dt><dd>{deviceCode()}</dd><dt>Penyimpanan</dt><dd>{memoryOnly ? 'sementara, hilang saat ditutup' : 'tetap'}</dd><dt>Browser</dt><dd>{navigator.userAgent}</dd>

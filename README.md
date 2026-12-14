@@ -28,10 +28,11 @@ npm run desktop:dev    # buka aplikasi desktop dari kode
 npm run desktop:dist   # buat installer untuk sistem operasi mesin ini (release/)
 ```
 
-Demo mulai dari data kosong: pemilik menyiapkan apoteknya di layar pertama (`src/pages/Setup.tsx`).
+Demo mulai dari data kosong. Superadmin (pengembang) menyiapkan apoteknya di layar pertama (`src/pages/Setup.tsx`): PIN sendiri,
+authenticator, nama apotek, lalu username pemilik dan karyawan. Mereka membuat PIN 6 angka sendiri saat pertama masuk.
 
-**Superadmin** (teknisi): tombol "Teknisi" di layar masuk, atau buka alamat dengan akhiran `#superadmin`. Bisa semua yang pemilik bisa,
-ditambah halaman Perawatan. Kuncinya ada di `data/kunci-superadmin.txt` (tidak ikut git); ganti dengan `node tools/superadmin.mjs`, lalu build dan deploy ulang.
+Semua masuk dengan username + PIN; superadmin ditambah kode authenticator. Superadmin bisa semua yang pemilik bisa, ditambah halaman
+Perawatan dan reset PIN pemilik. Kalau terkunci di demo: "Reset data" di layar masuk (menghapus semua data di perangkat itu).
 
 Butuh Node 22.13 ke atas (Node 24 disarankan; server memakai `node:sqlite` bawaan Node).
 
@@ -96,10 +97,10 @@ APOTEK_SMOKE=/tmp/shot npx electron .      # simpan /tmp/shot.png dan /tmp/shot.
 
 | Akun | Peran | PIN |
 | --- | --- | --- |
-| Rina | Pemilik | 9999 |
-| Dimas | Apoteker | 2222 |
-| Sari | Kasir | 1111 |
-| Andi | Kasir + Apoteker | 3333 |
+| Rina | Pemilik | 909090 |
+| Dimas | Apoteker | 202020 |
+| Sari | Kasir | 101010 |
+| Andi | Kasir + Apoteker | 303030 |
 
 ## Printer dan offline di demo
 

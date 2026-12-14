@@ -41,10 +41,10 @@ async function seed() {
   await put('settings', { id: 'main', namaApotek: 'Apotek Barokah', alamat: 'Jl. Contoh No. 12', telepon: '0812-0000-0000', footerStruk: 'Terima kasih, semoga lekas sembuh\nRetur dengan membawa struk ini', lebarKertas: 58, belanja: { hariData: 30, hariStok: 14, edBulan: 3 }, jamKerja: [{ mulai: '07:00', selesai: '14:00' }, { mulai: '14:00', selesai: '21:00' }] });
   for (const a of ACCOUNTS) await put('accounts', { id: a.kode, ...a });
   for (const r of DEFAULT_ROLES) await put('roles', r);
-  await put('users', { id: 'u-owner', nama: 'Rina', username: 'rina', pin: '9999', roles: [], extraPerms: [], revokedPerms: [], isOwner: true, aktif: true });
-  await put('users', { id: 'u-dimas', nama: 'Dimas', username: 'dimas', pin: '2222', roles: ['apoteker'], extraPerms: [], revokedPerms: [], approvePerms: ['sale.discount', 'sale.return', 'product.manage', 'stock.adjust'], isOwner: false, aktif: true });
-  await put('users', { id: 'u-sari', nama: 'Sari', username: 'sari', pin: '1111', roles: ['kasir'], extraPerms: [], revokedPerms: [], isOwner: false, aktif: true });
-  await put('users', { id: 'u-andi', nama: 'Andi', username: 'andi', pin: '3333', roles: ['kasir', 'apoteker'], extraPerms: [], revokedPerms: ['purchase.create'], isOwner: false, aktif: true });
+  await put('users', { id: 'u-owner', nama: 'Rina', username: 'rina', pin: '909090', roles: [], extraPerms: [], revokedPerms: [], isOwner: true, aktif: true });
+  await put('users', { id: 'u-dimas', nama: 'Dimas', username: 'dimas', pin: '202020', roles: ['apoteker'], extraPerms: [], revokedPerms: [], approvePerms: ['sale.discount', 'sale.return', 'product.manage', 'stock.adjust'], isOwner: false, aktif: true });
+  await put('users', { id: 'u-sari', nama: 'Sari', username: 'sari', pin: '101010', roles: ['kasir'], extraPerms: [], revokedPerms: [], isOwner: false, aktif: true });
+  await put('users', { id: 'u-andi', nama: 'Andi', username: 'andi', pin: '303030', roles: ['kasir', 'apoteker'], extraPerms: [], revokedPerms: ['purchase.create'], isOwner: false, aktif: true });
 
   for (const p of PRODUCTS) {
     await put('products', { id: p.id, sku: p.sku, nama: p.nama, tipe: 'obat', golongan: p.golongan, minStok: p.minStok, aktif: true });

@@ -1,43 +1,68 @@
-// Superadmin: masuk dengan kunci, tidak tampil ke karyawan, dan cadangan bisa dipulihkan utuh.
+// Masuk (PIN, authenticator, batas salah) serta perawatan oleh superadmin.
 import 'fake-indexeddb/auto';
-import { describe, it, expect, beforeAll } from 'vitest';
-import { pbkdf2Sync } from 'node:crypto';
+import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
 import { PERMS, effectivePerms } from '../src/lib/perms';
+import { cocokTotp, kodeTotp, alamatTotp } from '../src/lib/totp';
 
-let dbm: any, sa: any, s: any, izin: any, brg: any;
-const garam = '00112233445566778899aabbccddeeff';
-const K = { garam, putaran: 1000, hash: pbkdf2Sync('abcd2345efgh6789', Buffer.from(garam, 'hex'), 1000, 32, 'sha256').toString('hex') };
-const SA = { id: 'superadmin', nama: 'Superadmin' };
-
+let dbm: any, sa: any, s: any, m: any, izin: any, brg: any, A: any, W: any;
 beforeAll(async () => {
   dbm = await import('../src/db'); await dbm.initDb('apotek-super-test');
-  sa = await import('../src/lib/superadmin'); s = await import('../src/lib/setup'); izin = await import('../src/lib/izin'); brg = await import('../src/lib/barang');
+  sa = await import('../src/lib/superadmin'); s = await import('../src/lib/setup'); m = await import('../src/lib/masuk'); izin = await import('../src/lib/izin'); brg = await import('../src/lib/barang');
+  A = await s.simpanSuper({ username: 'superadmin', pin: '482913', ulang: '482913' });
+  await s.pasangAuthenticator(await kodeTotp(A.totp));
+  await s.simpanApotek({ namaApotek: 'Apotek Wati', alamat: '', telepon: '' }); W = await s.simpanPemilik('wati', A);
+});
+afterEach(() => vi.useRealTimers());
+
+describe('authenticator', () => {
+  it('cocok dengan contoh resmi RFC 6238', async () => {
+    const R = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ'; // "12345678901234567890"
+    expect(await kodeTotp(R, 59000)).toBe('287082');
+    expect(await kodeTotp(R, 1111111109000)).toBe('081804');
+    expect(await kodeTotp(R, 2000000000000)).toBe('279037');
+    expect(await cocokTotp(R, '287082', 59000 + 30000)).toBe(true);
+    expect(await cocokTotp(R, '287082', 59000 + 90000)).toBe(false);
+    expect(alamatTotp(R, 'a', 'Apotek X')).toBe(`otpauth://totp/Apotek%20X:a?secret=${R}&issuer=Apotek%20X`);
+  });
 });
 
-describe('superadmin', () => {
-  it('kunci salah ditolak tanpa jejak akun; kunci benar diterima walau ditulis beda', async () => {
-    await expect(sa.masukSuper('salah', K)).rejects.toThrow('Kunci salah');
-    await expect(sa.masukSuper('', K)).rejects.toThrow('Kunci salah');
-    expect(await dbm.db.users.count()).toBe(0);
-    expect(await sa.masukSuper('ABCD-2345 efgh-6789', K)).toBe('superadmin');
-    const u = await dbm.db.users.get('superadmin');
-    expect(effectivePerms(u, []).size).toBe(PERMS.length);
-    expect((await dbm.db.activityLogs.toArray()).map((l: any) => l.userNama)).toContain('Superadmin');
+describe('masuk', () => {
+  it('username yang tidak ada dan akun tanpa PIN dijawab sama dengan PIN salah', async () => {
+    await expect(m.cobaPin('siapa', '604218')).rejects.toThrow('Username atau PIN salah');
+    await expect(m.cobaPin('wati', '604218')).rejects.toThrow('Username atau PIN salah');
   });
-  it('masuk sebelum persiapan tidak dianggap pemilik, dan tidak muncul sebagai pemberi izin', async () => {
-    const u = await s.simpanPemilik({ nama: 'Bu Wati', pin: '1234' });
-    expect(u.id).not.toBe('superadmin');
-    expect((await izin.approversOf('stock.adjust')).map((x: any) => x.nama)).toEqual(['Bu Wati']);
+  it('PIN benar masuk; lima kali salah dikunci semenit walau PIN berikutnya benar', async () => {
+    await m.buatPin(W.id, '604218');
+    expect((await m.cobaPin(' WATI ', '604218')).id).toBe(W.id);
+    for (let i = 0; i < 5; i++) await expect(m.cobaPin('wati', '000001')).rejects.toThrow('salah');
+    await expect(m.cobaPin('wati', '604218')).rejects.toThrow('Terlalu banyak');
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 61000 });
+    expect((await m.cobaPin('wati', '604218')).id).toBe(W.id);
   });
-  it('cadangan dipulihkan utuh; file yang bukan cadangan ditolak sebelum data disentuh', async () => {
-    await brg.saveProduct({ nama: 'Paracetamol', golongan: 'Bebas', tipe: 'obat', aktif: true }, [{ id: 'a', nama: 'pcs', isiPcs: 1, hargaJual: 1000 }], SA);
-    const teks = await sa.buatCadangan(SA);
+  it('superadmin butuh kode; mengulang PIN benar tidak menghapus hitungan kode salah', async () => {
+    const u = await m.cobaPin('superadmin', '482913');
+    expect([u.totpAktif, effectivePerms(u, []).size]).toEqual([true, PERMS.length]);
+    for (let i = 0; i < 4; i++) { await expect(m.cobaKode('superadmin', 'xxxxxx')).rejects.toThrow('Kode salah'); await m.cobaPin('superadmin', '482913'); }
+    await expect(m.cobaKode('superadmin', 'xxxxxx')).rejects.toThrow('Kode salah');
+    await expect(m.cobaPin('superadmin', '482913')).rejects.toThrow('Terlalu banyak');
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 61000 });
+    expect((await m.cobaKode('superadmin', await kodeTotp(A.totp))).id).toBe(A.id);
+  });
+});
+
+describe('perawatan', () => {
+  it('superadmin tidak muncul sebagai pemberi izin karyawan', async () => {
+    expect((await izin.approversOf('stock.adjust')).map((x: any) => x.username)).toEqual(['wati']);
+  });
+  it('cadangan tidak memuat PIN dan rahasia; pemulihan menjaga superadmin dan PIN perangkat ini', async () => {
+    await brg.saveProduct({ nama: 'Paracetamol', golongan: 'Bebas', tipe: 'obat', aktif: true }, [{ id: 'a', nama: 'pcs', isiPcs: 1, hargaJual: 1000 }], A);
+    const teks = await sa.buatCadangan(A);
+    for (const x of ['604218', '482913', A.totp]) expect(teks).not.toContain(x);
     for (const x of ['bukan json', '{}', '{"app":"apotek","tabel":{"users":[],"settings":[],"asing":[]}}', '{"app":"apotek","tabel":{"users":[{}],"settings":[]}}']) expect(() => sa.bacaCadangan(x)).toThrow();
-    await s.mulaiDariAwal();
-    expect(await dbm.db.products.count()).toBe(0);
-    await sa.pulihkanCadangan(sa.bacaCadangan(teks), SA);
+    await dbm.db.products.clear();
+    await sa.pulihkanCadangan(sa.bacaCadangan(teks), A);
     expect((await dbm.db.products.toArray()).map((p: any) => p.nama)).toEqual(['Paracetamol']);
-    expect((await dbm.db.users.toArray()).map((u: any) => u.nama).sort()).toEqual(['Bu Wati', 'Superadmin']);
+    expect((await dbm.db.users.toArray()).map((u: any) => [u.username, u.pin, !!u.totp]).sort()).toEqual([['superadmin', '482913', true], ['wati', '604218', false]]);
   });
   it('pemeriksaan data menemukan stok yang tidak cocok', async () => {
     expect((await sa.periksaData()).count).toBe(0);

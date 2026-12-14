@@ -2,71 +2,83 @@ import React, { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, deviceCode } from '../db';
 import { logActivity } from '../lib/core';
-import { demoPin } from '../ui';
+import { buatPin, cariAkun, cekPinBaru, cobaKode, cobaPin, rapi } from '../lib/masuk';
 import { APP_MODE } from '../platform/host';
 import { ResetData } from './Setup';
 
-/** "Rina (Owner)" cukup ditulis "Rina": perannya sudah tercetak di bawah nama. */
-const shortName = (u: any) => u.nama.replace(/\s*\(.*\)\s*$/, '');
+type Tahap = 'nama' | 'pin' | 'baru' | 'ulang' | 'kode';
+const JUDUL: Record<Tahap, string> = { nama: 'Masuk', pin: 'Masukkan PIN', baru: 'Buat PIN baru, 6 angka', ulang: 'Ketik PIN baru sekali lagi', kode: 'Kode dari aplikasi authenticator' };
 
-export function Login({ onLogin, onTeknisi, online }: { onLogin: (id: string) => void; onTeknisi: () => void; online: boolean }) {
-  const users = useLiveQuery(() => db.users.filter((u) => u.aktif && !u.isSuper).toArray(), []) || [];
-  const roles = useLiveQuery(() => db.roles.toArray(), []) || [];
-  const settings = useLiveQuery(() => db.settings.get('main'), []);
-  const [sel, setSel] = useState<any>(null);
-  const [pin, setPin] = useState('');
+/** Username dulu, lalu PIN. Daftar akun sengaja tidak ditampilkan. Yang belum punya PIN langsung membuatnya di sini. */
+export function Login({ onLogin, online }: { onLogin: (id: string) => void; online: boolean }) {
+  const settings: any = useLiveQuery(() => db.settings.get('main'), []);
+  const [tahap, setTahap] = useState<Tahap>('nama');
+  const [username, setUsername] = useState('');
+  const [angka, setAngka] = useState('');
+  const [baru, setBaru] = useState('');
   const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
   const [reset, setReset] = useState(false);
 
-  const tryPin = async (p: string) => {
-    if (p.length < 4) return;
-    if (p === sel.pin) {
-      await logActivity({ id: sel.id, nama: sel.nama }, 'Masuk', `Perangkat ${deviceCode()} · ${online ? 'online' : 'offline'}`);
-      onLogin(sel.id);
-    } else { setErr('PIN salah, coba lagi'); setPin(''); }
+  const pindah = (t: Tahap, e = '') => { setTahap(t); setAngka(''); setErr(e); };
+  const masuk = async (u: any) => {
+    await logActivity({ id: u.id, nama: u.nama }, 'Masuk', `Perangkat ${deviceCode()} · ${online ? 'online' : 'offline'}`);
+    onLogin(u.id);
   };
-  const press = (d: string) => { const p = (pin + d).slice(0, 4); setPin(p); setErr(''); tryPin(p); };
-  const roleText = (u: any) => (u.isOwner ? 'Pemilik' : (u.roles || []).map((r: string) => roles.find((x) => x.kode === r)?.nama || r).join(' + '));
-
-  // Petunjuk PIN hanya untuk akun contoh yang PIN-nya belum diganti.
-  const contoh = demoPin(sel);
+  const lanjutNama = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!rapi(username)) return setErr('Isi username');
+    const u = await cariAkun(username);
+    if (settings?.setup && !u?.isSuper) return setErr('Apotek ini belum selesai disiapkan');
+    pindah(u && !u.pin ? 'baru' : 'pin');
+  };
+  const isi = async (p: string) => {
+    if (busy) return;
+    setAngka(p); setErr('');
+    if (p.length < 6) return;
+    setBusy(true);
+    try {
+      if (tahap === 'pin') { const u = await cobaPin(username, p); if (u.totpAktif) pindah('kode'); else await masuk(u); }
+      if (tahap === 'kode') await masuk(await cobaKode(username, p));
+      if (tahap === 'baru') { cekPinBaru(p); setBaru(p); pindah('ulang'); }
+      if (tahap === 'ulang') { if (p !== baru) pindah('baru', 'Tidak sama. Buat lagi.'); else await masuk(await buatPin((await cariAkun(username))!.id, p)); }
+    } catch (x: any) { setAngka(''); setErr(x.message); } finally { setBusy(false); }
+  };
 
   return (
-    <div className={'login' + (sel ? ' pin-on' : '')}>
+    <div className={'login' + (tahap === 'nama' ? ' setup-l' : ' pin-on')}>
       <header className="sign">
         <div className="sign-t"><span>Kasir dan catatan stok</span>{!online && <span className="net off">Tidak ada internet</span>}</div>
         <h1>{settings?.namaApotek || 'Apotek'}</h1>
-        <h2>{sel ? 'Masukkan PIN' : 'Siapa Anda?'}</h2>
+        <h2>{JUDUL[tahap]}</h2>
       </header>
-      {!sel ? (
-        <div className="cabinet">
-          {users.map((u) => (
-            <button key={u.id} className="drawer" onClick={() => { setSel(u); setPin(''); setErr(''); }}>
-              <span className="etiket"><b>{shortName(u)}</b><small>{roleText(u)}</small></span><i className="knob" aria-hidden="true" />
-            </button>
-          ))}
-        </div>
+      {tahap === 'nama' ? (
+        <div className="su-b"><form className="etiket su-f" onSubmit={lanjutNama}>
+          <label>Username<input autoFocus autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={username} onChange={(e) => { setUsername(e.target.value); setErr(''); }} /></label>
+          {err && <p className="err" role="alert">{err}</p>}
+          <button className="primary su-ok">Lanjut</button>
+        </form></div>
       ) : (
         <div className="pin-view">
-          <form className="etiket pin-who" onSubmit={(e) => { e.preventDefault(); tryPin(pin); }}>
-            <b>{shortName(sel)}</b><small>{roleText(sel)}</small>
+          <form className="etiket pin-who" onSubmit={(e) => e.preventDefault()}>
+            <b>{rapi(username)}</b>
             <div className="pin-slots">
-              {[0, 1, 2, 3].map((i) => <i key={i} className={pin.length > i ? 'on' : ''} />)}
-              <input className="pin" type="password" inputMode="none" autoComplete="off" autoFocus maxLength={4} value={pin} aria-label={`PIN ${sel.nama}`}
-                onChange={(e) => { const p = e.target.value.replace(/\D/g, '').slice(0, 4); setPin(p); setErr(''); tryPin(p); }} />
+              {[0, 1, 2, 3, 4, 5].map((i) => <i key={i} className={angka.length > i ? 'on' : ''} />)}
+              <input key={tahap} className="pin" type="password" inputMode="none" autoComplete="off" autoFocus maxLength={6} value={angka} aria-label={JUDUL[tahap]}
+                onChange={(e) => isi(e.target.value.replace(/\D/g, '').slice(0, 6))} />
             </div>
-            {err ? <p className="err" role="alert">{err}</p> : contoh && <small>PIN akun contoh: {contoh}</small>}
+            {err && <p className="err" role="alert">{err}</p>}
           </form>
           <div className="keypad">
-            {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => <button key={d} onClick={() => press(d)}>{d}</button>)}
-            <button className="ghost" onClick={() => setSel(null)}>Ganti orang</button>
-            <button onClick={() => press('0')}>0</button>
-            <button className="ghost" onClick={() => setPin(pin.slice(0, -1))}>Hapus</button>
+            {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => <button key={d} onClick={() => isi((angka + d).slice(0, 6))}>{d}</button>)}
+            <button className="ghost" onClick={() => { setBaru(''); pindah('nama'); }}>Ganti akun</button>
+            <button onClick={() => isi((angka + '0').slice(0, 6))}>0</button>
+            <button className="ghost" onClick={() => setAngka(angka.slice(0, -1))}>Hapus</button>
           </div>
         </div>
       )}
       <div className="rest" aria-hidden="true" />
-      {!sel && <div className="tek-b">{APP_MODE === 'demo' && <button className="ghost" onClick={() => setReset(true)}>Reset data</button>}<button className="ghost" onClick={onTeknisi}>Teknisi</button></div>}
+      {tahap === 'nama' && APP_MODE === 'demo' && <div className="tek-b"><button className="ghost" onClick={() => setReset(true)}>Reset data</button></div>}
       {reset && <ResetData onBatal={() => setReset(false)} />}
     </div>
   );
