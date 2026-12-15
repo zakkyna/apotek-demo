@@ -9,8 +9,8 @@ import Dexie, { type Table } from 'dexie';
 export type Meta = { id: string; createdAt: number; updatedAt: number; deviceId: string; syncStatus: 'local' | 'synced' };
 export type Rec = Meta & Record<string, any>;
 
-export { TABLES, TABLES_V2, TABLES_V3, TABLES_V4, TABLES_V5, TABLES_V6, TABLES_V7, TABLE_NAMES } from '../shared/schema.mjs';
-import { TABLES, TABLES_V2, TABLES_V3, TABLES_V4, TABLES_V5, TABLES_V6, TABLES_V7 } from '../shared/schema.mjs';
+export { TABLES, TABLES_V2, TABLES_V3, TABLES_V4, TABLES_V5, TABLES_V6, TABLES_V7, TABLES_V8, TABLE_NAMES } from '../shared/schema.mjs';
+import { TABLES, TABLES_V2, TABLES_V3, TABLES_V4, TABLES_V5, TABLES_V6, TABLES_V7, TABLES_V8 } from '../shared/schema.mjs';
 
 export class ApotekDB extends Dexie {
   users!: Table<Rec, string>;
@@ -44,6 +44,7 @@ export class ApotekDB extends Dexie {
   requests!: Table<Rec, string>;
   cashMoves!: Table<Rec, string>;
   devices!: Table<Rec, string>;
+  categories!: Table<Rec, string>;
 
   constructor(name = 'apotek-pos-demo', opts?: any) {
     super(name, opts);
@@ -54,6 +55,7 @@ export class ApotekDB extends Dexie {
     this.version(5).stores(TABLES_V5);
     this.version(6).stores(TABLES_V6);
     this.version(7).stores(TABLES_V7);
+    this.version(8).stores(TABLES_V8);
   }
 }
 

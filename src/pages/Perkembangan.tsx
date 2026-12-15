@@ -5,6 +5,7 @@ import { useApp, useAsync, Waktu } from '../ui';
 import { rp, ymd } from '../lib/fmt';
 import { balances } from '../lib/core';
 import { periodFrom, kpi, change, dailySeries, hourly, payMix, topProducts, plFromBalances, byGroup, monthly } from '../lib/report';
+import { kelompokBarang } from '../lib/kategori';
 import { rentang } from '../lib/rentang';
 import { SalesChart, HourChart, HBars, StackBar, Delta, rpShort } from '../charts';
 
@@ -24,7 +25,9 @@ export function Perkembangan() {
   const hrs = hourly(sales, p.from, p.to);
   const peak = hrs.indexOf(Math.max(...hrs));
   const mix = payMix(sales, p.from, p.to);
-  const golOf = Object.fromEntries(products.map((x) => [x.id, x.golongan || 'Lainnya']));
+  const kats = useLiveQuery(() => db.categories.toArray(), []) || [];
+  const namaKat = (id: string) => { const c = kats.find((x) => x.id === id); return c && !c.dihapus ? c.nama : undefined; };
+  const golOf = Object.fromEntries(products.map((x) => [x.id, kelompokBarang(x, namaKat)]));
   const groups = byGroup(sales, p.from, p.to, (id) => golOf[id]);
   const months = (() => { const m = monthly(sales, 6); let n = m.length; while (n > 2 && !m[n - 1].n) n--; return m.slice(0, n); })();
   const hitung = laci.filter((s) => s.jenis === 'hitung' && !s.diulang && ymd(s.createdAt) >= p.from && ymd(s.createdAt) <= p.to);

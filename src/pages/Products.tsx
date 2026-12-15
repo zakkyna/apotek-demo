@@ -2,7 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import JsBarcode from 'jsbarcode';
 import { db } from '../db';
-import { useApp, actorOf, Modal, Badge, Empty, TopButton } from '../ui';
+import { useApp, actorOf, Modal, Badge, Empty, TopButton, Confirm } from '../ui';
+import { tambahKategori, ubahNamaKategori, hapusKategori, TANPA_KATEGORI } from '../lib/kategori';
 import { hapusBarang, pulihkanBarang, punyaRiwayat } from '../lib/barang';
 import { ScanBox } from '../scanner';
 import { rp, num, ymd, tgl, daysUntil } from '../lib/fmt';
@@ -21,6 +22,7 @@ export function Products() {
   const [baru, setBaru] = useState<null | { nama: string; barcode: string }>(null);
   const [terima, setTerima] = useState<string | null>(null);
   const [kode, setKode] = useState('');
+  const [kat, setKat] = useState(false);
   const [pilih, setFilter] = useState('semua');
   const mati = useLiveQuery(() => db.products.filter((p) => !p.aktif).toArray(), []) || [];
   // Arsip terakhir dipulihkan: kembali ke daftar barang, bukan daftar kosong.
@@ -44,7 +46,10 @@ export function Products() {
   return (
     <div className="page">
       <div className="page-h"><h1>Barang &amp; stok</h1>
-        {kelola && <TopButton primary label="Barang baru" short="Barang" icon="plus" onClick={() => setBaru({ nama: '', barcode: '' })} />}
+        <div className="row">
+          {user.isOwner && <TopButton label="Kategori" short="Kategori" onClick={() => setKat(true)} />}
+          {kelola && <TopButton primary label="Barang baru" short="Barang" icon="plus" onClick={() => setBaru({ nama: '', barcode: '' })} />}
+        </div>
       </div>
       <ScanBox label="Cari barang" placeholder="Scan atau ketik nama barang" value={s} onChange={setS} grab onCode={(c) => { const u = findUnit(c, cat.units); if (u) setBuka(u.productId); else if (rows.length === 1) setBuka(rows[0].p.id); else if (!rows.length && sepertiKode(c)) setKode(c); }} />
       <div className="chips">{[['semua', 'Semua'], ['rendah', 'Hampir habis'], ['ed', 'Segera kedaluwarsa'], ...(user.isOwner && mati.length ? [['mati', 'Diarsipkan']] : [])].map(([k, l]) => <button key={k} className={filter === k ? 'act' : ''} aria-pressed={filter === k} onClick={() => setFilter(k)}>{l}<span className="cnt">{jml(k)}</span></button>)}</div>
@@ -70,7 +75,46 @@ export function Products() {
       {baru && <BarangForm {...baru} products={[...cat.products, ...mati]} onClose={() => setBaru(null)} onPilih={(p) => { setBaru(null); setBuka(p.id); }} onSaved={(p) => { setBaru(null); setS(''); setBuka(p.id); }} />}
       {kode && <KodeBaru code={kode} cat={cat} onClose={() => setKode('')} onDone={(u, p) => { setKode(''); setS(''); setBuka(u ? u.productId : p.id); }} />}
       {terima && <TerimaBarang pid={terima} onClose={() => setTerima(null)} />}
+      {kat && <KategoriDialog onClose={() => setKat(false)} />}
     </div>
+  );
+}
+
+/** Kelola kategori barang (pemilik): tambah, ganti nama, hapus. Barang yang memakai kategori dipindah dulu saat dihapus. */
+function KategoriDialog({ onClose }: { onClose: () => void }) {
+  const { user, toast } = useApp();
+  const kats = (useLiveQuery(() => db.categories.toArray(), []) || []).filter((c) => !c.dihapus).sort((a, b) => a.nama.localeCompare(b.nama));
+  const prods = useLiveQuery(() => db.products.toArray(), []) || [];
+  const jml = (id: string) => prods.filter((p) => p.kategoriId === id).length;
+  const [baru, setBaru] = useState('');
+  const [ubah, setUbah] = useState<{ id: string; nama: string } | null>(null);
+  const [hapus, setHapus] = useState<any>(null);
+  const [tujuan, setTujuan] = useState('');
+  const jalan = async (f: () => Promise<any>, ok: string, selesai?: () => void) => { try { await f(); toast(ok); selesai?.(); } catch (e: any) { toast(e.message, 'err'); } };
+  const n = hapus ? jml(hapus.id) : 0;
+  return (
+    <Modal title="Kategori barang" onClose={onClose}>
+      {kats.length > 0 && <ul className="ed-l kat-l">{kats.map((c) => (
+        <li key={c.id}>{ubah?.id === c.id
+          ? <form className="row kat-u" onSubmit={(e) => { e.preventDefault(); jalan(() => ubahNamaKategori(c.id, ubah.nama, actorOf(user)), 'Nama kategori diganti', () => setUbah(null)); }}>
+            <input autoFocus aria-label="Nama kategori" value={ubah.nama} onChange={(e) => setUbah({ id: c.id, nama: e.target.value })} />
+            <button className="primary" disabled={!ubah.nama.trim()}>Simpan</button><button type="button" className="ghost" onClick={() => setUbah(null)}>Batal</button>
+          </form>
+          : <><span><b>{c.nama}</b><small>{jml(c.id)} barang</small></span>
+            <span className="row"><button className="link" onClick={() => setUbah({ id: c.id, nama: c.nama })}>Ganti nama</button><button className="link danger-t" onClick={() => { setTujuan(''); setHapus(c); }}>Hapus</button></span></>}
+        </li>))}</ul>}
+      <form className="row kat-b" onSubmit={(e) => { e.preventDefault(); jalan(() => tambahKategori(baru, actorOf(user)), `Kategori ${baru.trim()} ditambahkan`, () => setBaru('')); }}>
+        <label>Kategori baru<input value={baru} placeholder="mis. Susu" onChange={(e) => setBaru(e.target.value)} /></label>
+        <button className="primary" disabled={!baru.trim()}>Tambah</button>
+      </form>
+      {hapus && (n === 0
+        ? <Confirm title={`Hapus ${hapus.nama}?`} text="Tidak ada barang yang memakai kategori ini." danger yesLabel="Hapus kategori" onNo={() => setHapus(null)} onYes={() => jalan(() => hapusKategori(hapus.id, '', actorOf(user)), `Kategori ${hapus.nama} dihapus`, () => setHapus(null))} />
+        : <Modal title={`Hapus ${hapus.nama}?`} onClose={() => setHapus(null)}>
+          <p><b>{n} barang</b> memakai kategori ini.</p>
+          <label>Pindahkan ke<select value={tujuan} onChange={(e) => setTujuan(e.target.value)}><option value="">{TANPA_KATEGORI}</option>{kats.filter((c) => c.id !== hapus.id).map((c) => <option key={c.id} value={c.id}>{c.nama}</option>)}</select></label>
+          <div className="row end"><button className="ghost" onClick={() => setHapus(null)}>Batal</button><button className="danger" onClick={() => jalan(() => hapusKategori(hapus.id, tujuan, actorOf(user)), `Kategori ${hapus.nama} dihapus`, () => setHapus(null))}>Hapus kategori</button></div>
+        </Modal>)}
+    </Modal>
   );
 }
 

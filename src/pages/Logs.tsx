@@ -8,7 +8,7 @@ import { jam, rp } from '../lib/fmt';
 
 const fmtV = (v: any) => (v === null || v === undefined || v === '' ? '–' : /^\d+(\.\d+)?$/.test(String(v)) && Number(v) >= 1000 ? Number(v).toLocaleString('id-ID') : String(v));
 
-const FIELD: Record<string, string> = { hargaJual: 'Harga jual', isiPcs: 'Isi (pcs)', barcode: 'Barcode', nama: 'Nama', sku: 'Kode barang', golongan: 'Golongan', minStok: 'Batas stok minimum', aktif: 'Masih dijual', dibuat: 'Ditambahkan', dihapus: 'Dihapus', persen: 'Diskon (%)', diskonPersen: 'Diskon (%)', peran: 'Peran', PIN: 'PIN', komponen: 'Obat bahan', biayaRacik: 'Ongkos racik', nilai: 'Besar promo', mulai: 'Mulai', selesai: 'Sampai', bolehGabungMember: 'Boleh digabung diskon member', butuhIzin: 'Perlu persetujuan', tipe: 'Jenis member', 'diskon %': 'Diskon (%)' };
+const FIELD: Record<string, string> = { hargaJual: 'Harga jual', isiPcs: 'Isi (pcs)', barcode: 'Barcode', nama: 'Nama', sku: 'Kode barang', golongan: 'Golongan obat', kategori: 'Kategori', minStok: 'Batas stok minimum', aktif: 'Masih dijual', dibuat: 'Ditambahkan', dihapus: 'Dihapus', persen: 'Diskon (%)', diskonPersen: 'Diskon (%)', peran: 'Peran', PIN: 'PIN', komponen: 'Obat bahan', biayaRacik: 'Ongkos racik', nilai: 'Besar promo', mulai: 'Mulai', selesai: 'Sampai', bolehGabungMember: 'Boleh digabung diskon member', butuhIzin: 'Perlu persetujuan', tipe: 'Jenis member', 'diskon %': 'Diskon (%)' };
 
 export function Changes() {
   const all = useLiveQuery(() => db.changeLogs.orderBy('createdAt').reverse().toArray(), []) || [];

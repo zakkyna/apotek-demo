@@ -738,6 +738,9 @@ section.card { margin: 12px 0; }
 .bc-b { display: flex; flex-direction: column; gap: 4px; margin-bottom: 4px; }
 .satuan { display: grid; grid-template-columns: 1fr 90px 1fr; gap: 8px 12px; align-items: end; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-m); } .satuan label { min-width: 0; }
 .sat-a { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0 16px; } .sat-a:empty { display: none; }
+.kat-baru { margin: 8px 0; } .kat-baru .lbl { font-size: .9375rem; font-weight: 600; color: var(--ink); margin-bottom: 4px; } .kat-baru .row input { flex: 1; min-width: 0; }
+.kat-l li { align-items: center; } .kat-l li > span:first-child { min-width: 0; overflow-wrap: anywhere; } .kat-l .row { gap: 16px; flex: none; } .kat-u { flex: 1; } .kat-u input { flex: 1; min-width: 0; }
+.kat-b { align-items: flex-end; } .kat-b > label { flex: 1; min-width: 0; } .kat-b > button { margin-bottom: 8px; }
 .lain { margin: 12px 0; } .lain summary { cursor: pointer; display: flex; align-items: center; gap: 4px; min-height: 44px; font-weight: 600; }
 .stok-b { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; } .stok-b b { font: 600 1.375rem/1.3 var(--num); } .stok-b span:first-child { color: var(--muted); }
 .ed-l, .pakai, .sel-l { list-style: none; margin: 8px 0 12px; padding: 0; }

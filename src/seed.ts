@@ -8,6 +8,7 @@ import { isiLaci, gerakLaci, hitungLaci, saldoLaci } from './lib/laci';
 import { mulaiKerja, selesaiKerja } from './lib/absen';
 import { ymd, DAY, startOfDay } from './lib/fmt';
 import { satukanKode } from './lib/barang';
+import { KAT_ALKES } from './lib/kategori';
 
 const U = (productId: string, nama: string, isiPcs: number, hargaJual: number, barcode: string | null = null) => ({ id: `${productId}-${nama}`, productId, nama, isiPcs, hargaJual, barcode: barcode && ean13(barcode.slice(0, 12)) });
 
@@ -22,7 +23,7 @@ const PRODUCTS = [
   { id: 'p-kayu', sku: 'OBT-008', nama: 'Minyak kayu putih 60 ml', golongan: 'Bebas', minStok: 4, units: [['botol', 1, 25000, '8990000000097']] },
   { id: 'p-salb', sku: 'OBT-009', nama: 'Salbutamol 2 mg tablet', golongan: 'Keras', minStok: 100, units: [['pcs', 1, 450, null], ['strip', 10, 4000, '8990000000103']] },
   { id: 'p-dexa', sku: 'OBT-010', nama: 'Dexamethasone 0,5 mg tablet', golongan: 'Keras', minStok: 50, units: [['pcs', 1, 350, null], ['strip', 10, 3000, '8990000000110']] },
-  { id: 'p-puyer', sku: 'ALK-001', nama: 'Kertas puyer', golongan: 'Alkes', minStok: 50, units: [['lembar', 1, 200, null], ['box', 10, 1500, null]] },
+  { id: 'p-puyer', sku: 'ALK-001', nama: 'Kertas puyer', golongan: '', kategoriId: 'kat-alkes', minStok: 50, units: [['lembar', 1, 200, null], ['box', 10, 1500, null]] },
 ] as const;
 
 export async function seedIfEmpty() {
@@ -47,8 +48,9 @@ async function seed() {
   await put('users', { id: 'u-sari', nama: 'Sari', username: 'sari', pin: '101010', roles: ['kasir'], extraPerms: [], revokedPerms: [], isOwner: false, aktif: true });
   await put('users', { id: 'u-andi', nama: 'Andi', username: 'andi', pin: '303030', roles: ['kasir', 'apoteker'], extraPerms: [], revokedPerms: ['purchase.create'], isOwner: false, aktif: true });
 
+  await put('categories', { id: KAT_ALKES, nama: 'Alat kesehatan' });
   for (const p of PRODUCTS) {
-    await put('products', { id: p.id, sku: p.sku, nama: p.nama, tipe: 'obat', golongan: p.golongan, minStok: p.minStok, aktif: true });
+    await put('products', { id: p.id, sku: p.sku, nama: p.nama, tipe: 'obat', golongan: p.golongan, kategoriId: (p as any).kategoriId || '', minStok: p.minStok, aktif: true });
     for (const u of satukanKode(p.units.map(([n, isi, h, bc]: any) => U(p.id, n, isi, h, bc)))) await put('productUnits', u);
   }
   await put('products', { id: 'p-rac-a', sku: 'RAC-001', nama: 'Racikan A (puyer demam)', tipe: 'racikan', golongan: 'Racikan', minStok: 5, aktif: true });

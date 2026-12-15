@@ -8,6 +8,9 @@ describe('validasi kiriman', () => {
   it('menerima kiriman sah', () => {
     expect(validatePush({ changes: [{ t: 'products', r: row() }] })).toHaveLength(1);
   });
+  it('menerima tabel categories (kategori barang)', () => {
+    expect(validatePush({ changes: [{ t: 'categories', r: row({ nama: 'Susu' }) }] })).toHaveLength(1);
+  });
   it('menolak bentuk salah, tabel asing, id kosong, waktu salah', () => {
     expect(bad({})).toBeTruthy();
     expect(bad({ changes: [{ t: 'hacker', r: row() }] }).detail[0]).toMatch(/tabel tidak dikenal/);

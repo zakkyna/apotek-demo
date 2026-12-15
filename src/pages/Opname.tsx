@@ -11,10 +11,11 @@ import { findUnit } from '../lib/scan';
 import { rentang, dalam } from '../lib/rentang';
 import { approversOf } from '../lib/izin';
 import { ALASAN_SELISIH, barisOpname, startOpname, countOpname, markKosong, setAlasan, submitOpname, recountOpname, cancelOpname, approveOpname, opnameSelesai, type Baris } from '../lib/opname';
+import { kelompokBarang } from '../lib/kategori';
 import { useCatalog, stockText } from './Pos';
 import { JumlahSatuan, jadiPcs } from './Terima';
 
-const GOL: Record<string, string> = { Bebas: 'Obat bebas', 'Bebas terbatas': 'Obat bebas terbatas', Keras: 'Obat keras', Alkes: 'Alat kesehatan' };
+const GOL: Record<string, string> = { Bebas: 'Obat bebas', 'Bebas terbatas': 'Obat bebas terbatas', Keras: 'Obat keras' };
 const tanda = (n: number, f: (x: number) => string) => (n > 0 ? '+' : n < 0 ? '−' : '') + f(Math.abs(n));
 
 export function Opname() {
@@ -39,10 +40,13 @@ export function Opname() {
 function Mulai({ lama }: { lama: any[] }) {
   const { user, toast } = useApp();
   const cat = useCatalog();
-  const gols = [...new Set(cat.products.map((p) => p.golongan || 'Lainnya'))].sort();
+  const kats = useLiveQuery(() => db.categories.toArray(), []) || [];
+  const namaKat = (id: string) => { const c = kats.find((x) => x.id === id); return c && !c.dihapus ? c.nama : undefined; };
+  const kel = (p: any) => kelompokBarang(p, namaKat);
+  const gols = [...new Set(cat.products.map(kel))].sort();
   const terakhir = (g: string) => lama.find((o) => o.status !== 'batal' && (g ? o.cakupan === (GOL[g] || g) : o.cakupan === 'Semua barang'))?.tanggal;
   const [g, setG] = useState<string | null>(null);
-  const isi = (x: string) => cat.products.filter((p) => !x || (p.golongan || 'Lainnya') === x);
+  const isi = (x: string) => cat.products.filter((p) => !x || kel(p) === x);
   const go = async () => { try { await startOpname(isi(g!).map((p) => p.id), g ? GOL[g] || g : 'Semua barang', actorOf(user)); } catch (e: any) { toast(e.message, 'err'); } };
   return (
     <section className="card mulai">

@@ -7,6 +7,7 @@ import { db, put, store, uid, now, deviceCode } from '../db';
 import { ACCOUNTS, logActivity, tx, type Actor } from './core';
 import { DEFAULT_ROLES } from './perms';
 import { cekPinBaru, cekUsername, namaDari } from './masuk';
+import { KAT_ALKES } from './kategori';
 import { cocokTotp, rahasiaBaru } from './totp';
 
 export const FOOTER_AWAL = 'Terima kasih, semoga lekas sembuh';
@@ -96,6 +97,7 @@ export async function selesaiSetup(actor: Actor) {
     if (!s?.setup) return;
     const { setup, ...isi } = s;
     await put('settings', isi);
+    if (!(await db.categories.get(KAT_ALKES))) await put('categories', { id: KAT_ALKES, nama: 'Alat kesehatan' });
     await logActivity(actor, 'Persiapan apotek selesai', s.namaApotek);
     await logActivity(actor, 'Keluar', `Perangkat ${deviceCode()}`);
   });

@@ -89,7 +89,12 @@ export async function saveProduct(prod: any, unitsIn: any[], actor: Actor, appro
     const harga = changeCollector(actor), lain = changeCollector(actor);
     const { _x, ...bersih } = prod;
     const saved = await put('products', { ...bersih, id: prod.id || uid(), nama, sku: String(prod.sku || '').trim() || (await nextSku()), minStok: Number(prod.minStok) || 0 });
-    if (old) for (const k of ['nama', 'sku', 'golongan', 'minStok', 'aktif']) await lain.log('produk', saved.id, saved.nama, k, old[k], saved[k]);
+    if (old) {
+      for (const k of ['nama', 'sku', 'minStok', 'aktif']) await lain.log('produk', saved.id, saved.nama, k, old[k], saved[k]);
+      await lain.log('produk', saved.id, saved.nama, 'golongan', old.golongan || 'Bukan obat', saved.golongan || 'Bukan obat');
+      const namaKat = async (id?: string) => { const c = id ? await db.categories.get(id) : null; return c && !c.dihapus ? c.nama : 'Tanpa kategori'; };
+      await lain.log('produk', saved.id, saved.nama, 'kategori', await namaKat(old.kategoriId), await namaKat(saved.kategoriId));
+    }
     else await lain.log('produk', saved.id, saved.nama, 'dibuat', null, saved.nama);
     for (const u of units) {
       const o = orig.find((x) => x.id === u.id);

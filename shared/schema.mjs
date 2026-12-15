@@ -50,4 +50,7 @@ export const TABLES_V6 = { ...TABLES_V5, cashMoves: 'id, jenis, createdAt, syncS
 /** Versi 7: perangkat yang memakai aplikasi (id = kode di nomor struk). */
 export const TABLES_V7 = { ...TABLES_V6, devices: 'id, syncStatus' };
 
-export const TABLE_NAMES = Object.keys(TABLES_V7);
+/** Versi 8: kategori barang milik pemilik (golongan obat tetap 3 pilihan resmi di barang). */
+export const TABLES_V8 = { ...TABLES_V7, categories: 'id, nama, syncStatus' };
+
+export const TABLE_NAMES = Object.keys(TABLES_V8);

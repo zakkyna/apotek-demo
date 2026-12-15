@@ -1,13 +1,16 @@
 import React, { useState } from 'react';
-import { uid } from '../db';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db, uid } from '../db';
 import { useApp, actorOf, Modal, MoneyInput, Icon } from '../ui';
 import { ScanBox } from '../scanner';
 import { newBarcode } from '../lib/core';
 import { saveProduct, linkBarcode, similar, BarangGanda, normNama, satukanKode } from '../lib/barang';
 import { normCode } from '../lib/scan';
+import { tambahKategori, TANPA_KATEGORI } from '../lib/kategori';
 import { LabelDialog } from './Products';
 
 const BENTUK: [string, [string, number][]][] = [['Tablet atau kapsul', [['pcs', 1], ['strip', 10], ['box', 100]]], ['Botol', [['botol', 1]]], ['Tube atau pot', [['tube', 1]]], ['Lainnya', [['pcs', 1]]]];
+const GOLONGAN: [string, string][] = [['Bebas', 'Obat bebas'], ['Bebas terbatas', 'Obat bebas terbatas'], ['Keras', 'Obat keras'], ['', 'Bukan obat']];
 const satuan = (nama: string, isiPcs: number) => ({ id: uid(), nama, isiPcs, hargaJual: 0 });
 
 /**
@@ -20,7 +23,7 @@ export function BarangForm({ prod, units: awal, nama, barcode, products, onClose
 }) {
   const { can, approve, toast, user } = useApp();
   const baru = !prod?.id;
-  const [p, setP] = useState<any>({ sku: '', tipe: 'obat', golongan: 'Bebas', minStok: 0, aktif: true, nama: nama || '', ...(prod || {}) });
+  const [p, setP] = useState<any>({ sku: '', tipe: 'obat', golongan: 'Bebas', kategoriId: '', minStok: 0, aktif: true, nama: nama || '', ...(prod || {}) });
   const [bentuk, setBentuk] = useState(BENTUK[0][0]);
   const [units, setUnits] = useState<any[]>(() => awal || BENTUK[0][1].map(([n, i]) => satuan(n, i)));
   // Satu barcode untuk satu barang (disimpan di satuan terkecil).
@@ -30,6 +33,13 @@ export function BarangForm({ prod, units: awal, nama, barcode, products, onClose
   const [ganda, setGanda] = useState<{ produk: any; m: string } | null>(null);
   const [label, setLabel] = useState<any>(null);
   const [busy, setBusy] = useState(false);
+  const kats = (useLiveQuery(() => db.categories.toArray(), []) || []).filter((c) => !c.dihapus).sort((a, b) => a.nama.localeCompare(b.nama));
+  const [katBaru, setKatBaru] = useState<string | null>(null);
+  // Kategori yang sudah dihapus tampil sebagai Tanpa kategori.
+  const katId = kats.some((c) => c.id === p.kategoriId) ? p.kategoriId : '';
+  const tambahKat = async () => {
+    try { const c = await tambahKategori(katBaru || '', actorOf(user)); setP({ ...p, kategoriId: c.id }); setKatBaru(null); toast(`Kategori ${c.nama} ditambahkan`); } catch (e: any) { toast(e.message, 'err'); }
+  };
   const bolehData = baru || can('product.manage');
   const upd = (i: number, k: string, v: any) => setUnits(units.map((u, j) => (j === i ? { ...u, [k]: v } : u)));
   const pilihBentuk = (b: string) => { setBentuk(b); setUnits(BENTUK.find((x) => x[0] === b)![1].map(([n, i]) => satuan(n, i))); };
@@ -58,7 +68,12 @@ export function BarangForm({ prod, units: awal, nama, barcode, products, onClose
       <label>Nama barang<input value={p.nama} autoFocus={baru} placeholder="mis. Paracetamol 500 mg tablet" disabled={!bolehData} onChange={(e) => { setP({ ...p, nama: e.target.value }); setGanda(null); }} /></label>
       {ganda ? <div className="ganda" role="alert"><span><b>{ganda.m}</b> {ganda.produk.aktif === false ? (user.isOwner ? 'Pulihkan dari Barang & stok, bagian Diarsipkan.' : 'Minta pemilik memulihkannya.') : 'Tambah stoknya ke barang itu saja.'}</span>{onPilih && ganda.produk.aktif !== false && <button type="button" className="primary" onClick={() => onPilih(ganda.produk)}>Pakai {ganda.produk.nama}</button>}</div>
         : mirip.length > 0 && onPilih && <div className={'mirip' + (sama ? ' sama' : '')}><span>{sama ? 'Barang ini sudah ada' : 'Maksudnya yang ini?'}</span>{mirip.map((x) => <button type="button" key={x.id} onClick={() => onPilih(x)}>{x.nama}</button>)}</div>}
-      <label>Golongan<select value={p.golongan} disabled={!bolehData || p.tipe === 'racikan'} onChange={(e) => setP({ ...p, golongan: e.target.value })}>{(p.tipe === 'racikan' ? ['Racikan'] : ['Bebas', 'Bebas terbatas', 'Keras', 'Alkes']).map((g) => <option key={g} value={g}>{g === 'Keras' ? 'Obat keras' : g === 'Alkes' ? 'Alat kesehatan' : `Obat ${g.toLowerCase()}`}</option>)}</select></label>
+      <div className="form-grid">
+        <label>Golongan obat<select value={p.tipe === 'racikan' ? 'Racikan' : p.golongan || ''} disabled={!bolehData || p.tipe === 'racikan'} onChange={(e) => setP({ ...p, golongan: e.target.value })}>{p.tipe === 'racikan' ? <option value="Racikan">Racikan</option> : GOLONGAN.map(([g, l]) => <option key={g} value={g}>{l}</option>)}</select></label>
+        {katBaru === null
+          ? <label>Kategori<select value={katId} disabled={!bolehData} onChange={(e) => (e.target.value === '+baru' ? setKatBaru('') : setP({ ...p, kategoriId: e.target.value }))}><option value="">{TANPA_KATEGORI}</option>{kats.map((c) => <option key={c.id} value={c.id}>{c.nama}</option>)}{user.isOwner && bolehData && <option value="+baru">+ Kategori baru</option>}</select></label>
+          : <div className="kat-baru"><span className="lbl">Kategori baru</span><div className="row"><input autoFocus aria-label="Nama kategori baru" value={katBaru} placeholder="mis. Susu" onChange={(e) => setKatBaru(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); tambahKat(); } }} /><button type="button" className="primary" disabled={!katBaru.trim()} onClick={tambahKat}>Tambah</button><button type="button" className="ghost" onClick={() => setKatBaru(null)}>Batal</button></div></div>}
+      </div>
       {baru && <div className="bentuk"><span className="lbl">Bentuknya</span><div className="chips">{BENTUK.map(([b]) => <button type="button" key={b} className={bentuk === b ? 'act' : ''} aria-pressed={bentuk === b} onClick={() => pilihBentuk(b)}>{b}</button>)}</div></div>}
       <div className="bc-b">
         <label>Barcode<ScanBox label="Barcode barang" placeholder="Scan, boleh kosong" value={kode} disabled={!bolehData} onChange={setKode} onCode={(c) => setKode(normCode(c))} /></label>
