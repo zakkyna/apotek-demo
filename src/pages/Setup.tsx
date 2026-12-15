@@ -4,7 +4,7 @@ import { db, store } from '../db';
 import { DEFAULT_ROLES } from '../lib/perms';
 import { FOOTER_AWAL, JUMLAH_LANGKAH, hapusKaryawan, keLangkah, mulaiDariAwal, pasangAuthenticator, selesaiSetup, simpanApotek, simpanKaryawan, simpanPemilik, simpanStruk, simpanSuper } from '../lib/setup';
 import { alamatTotp } from '../lib/totp';
-import { Confirm, Modal, useMobile } from '../ui';
+import { Modal, useMobile } from '../ui';
 import { bersama, kosongkanBersama } from '../sync/bersama';
 import { ReceiptView, qrSvg } from './Receipt';
 
@@ -21,26 +21,25 @@ const Username = ({ value, onChange, fokus, label = 'Username' }: { value: strin
   <label>{label}<input autoFocus={fokus} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={value} onChange={(e) => onChange(e.target.value.toLowerCase())} /></label>
 );
 
-/** Untuk demo: kosongkan semua dan kembali ke persiapan awal. Di demo bersama datanya milik semua orang, jadi perlu PIN pemilik atau superadmin. */
-export function ResetData({ onBatal, user }: { onBatal: () => void; user?: any }) {
+/** Untuk demo: kosongkan semua dan kembali ke persiapan awal. Hanya superadmin, dengan PIN-nya. Di demo bersama PIN dicek lagi di server. */
+export function ResetData({ onBatal, user }: { onBatal: () => void; user: any }) {
   const [pin, setPin] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
-  if (!bersama) return (
-    <Confirm danger title="Reset data?" text="Akun, barang, stok, dan semua jualan di perangkat ini dihapus dan tidak bisa dikembalikan." yesLabel="Hapus semua" onNo={onBatal}
-      onYes={async () => { await mulaiDariAwal(); location.hash = ''; location.reload(); }} />
-  );
   const hapus = async () => {
     setBusy(true); setErr('');
-    try { await kosongkanBersama(user?.id, pin); location.hash = ''; location.reload(); }
-    catch (e: any) { setErr(e.status === 0 ? 'Perlu internet untuk mengosongkan data bersama.' : e.message); setPin(''); setBusy(false); }
+    try {
+      if (bersama) await kosongkanBersama(user.id, pin);
+      else { if (!user?.isSuper || user.pin !== pin) throw new Error('PIN superadmin salah.'); await mulaiDariAwal(); }
+      location.hash = ''; location.reload();
+    } catch (e: any) { setErr(e.status === 0 ? 'Perlu internet untuk mengosongkan data bersama.' : e.message); setPin(''); setBusy(false); }
   };
   return (
-    <Modal title="Kosongkan data untuk semua?" onClose={onBatal}>
-      <p>Akun, barang, stok, dan semua jualan dihapus untuk <b>semua orang</b> yang membuka link demo ini, dan tidak bisa dikembalikan.</p>
+    <Modal title={bersama ? 'Kosongkan data untuk semua?' : 'Reset data?'} onClose={onBatal}>
+      <p>{bersama ? <>Akun, barang, stok, dan semua jualan dihapus untuk <b>semua orang</b> yang membuka link demo ini, dan tidak bisa dikembalikan.</> : 'Akun, barang, stok, dan semua jualan di perangkat ini dihapus dan tidak bisa dikembalikan.'}</p>
       <Pin label="Masukkan PIN kamu" value={pin} onChange={setPin} />
       {err && <p className="err">{err}</p>}
-      <div className="row end"><button className="ghost" onClick={onBatal}>Batal</button><button className="danger" disabled={pin.length < 6 || busy} onClick={hapus}>Hapus untuk semua</button></div>
+      <div className="row end"><button className="ghost" onClick={onBatal}>Batal</button><button className="danger" disabled={pin.length < 6 || busy} onClick={hapus}>{bersama ? 'Hapus untuk semua' : 'Hapus semua'}</button></div>
     </Modal>
   );
 }

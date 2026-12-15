@@ -5,12 +5,10 @@ import { useApp, actorOf, Confirm, Fold, Icon } from '../ui';
 import { jamKerja } from '../lib/absen';
 import { logActivity, saveSettings } from '../lib/core';
 import { connectBluetooth, connectUsb, disconnect, testPrint, support } from '../lib/printer';
-import { ResetData } from './Setup';
 import { unduhCadangan } from './Perawatan';
 import { usePrinter, blockedMsg } from './Receipt';
 import { APP_MODE } from '../platform/host';
 import { SyncPanel } from './SyncPanel';
-import { bersama } from '../sync/bersama';
 import { BUY_DEFAULT } from '../lib/buy';
 import { DEFAULT_KALIMAT, paperUsed, resetPaper, paperLeft } from '../lib/fraud';
 
@@ -28,7 +26,6 @@ function SettingsForm() {
   const { settings, user, toast, go } = useApp();
   const ini = useLiveQuery(() => db.devices.get(deviceCode()), []);
   const [s, setS] = useState({ ...settings });
-  const [ask, setAsk] = useState(false);
   const printer = usePrinter();
   const [, bump] = useState(0);
   const f = s.fraud || {};
@@ -114,10 +111,6 @@ function SettingsForm() {
         <div className="row wrap"><button onClick={() => go('perangkat')}>Lihat semua perangkat</button><button onClick={() => unduhCadangan(actorOf(user))}>Unduh data untuk teknisi</button></div>
       </Fold>
       {APP_MODE === 'app' && <SyncPanel />}
-      {APP_MODE === 'demo' && (!bersama || user.isOwner || user.isSuper) && <Fold title="Reset data">
-        <div className="row"><button className="danger" onClick={() => setAsk(true)}>Reset data</button></div>
-      </Fold>}
-      {ask && <ResetData user={user} onBatal={() => setAsk(false)} />}
     </div>
   );
 }

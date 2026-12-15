@@ -39,14 +39,21 @@ describe('API demo bersama (Pages Functions + D1)', () => {
     expect(bad.status).toBe(400);
     expect(bad.data.detail[0]).toMatch(/tabel tidak dikenal/);
   });
-  it('reset hanya untuk pemilik atau superadmin dengan PIN benar; perangkat lain lalu ditolak dengan kode store', async () => {
+  it('reset hanya untuk superadmin dengan PIN benar; pemilik ditolak; perangkat lain lalu ditolak dengan kode store', async () => {
     const a = await pair(), b = await pair();
-    const users = [row({ id: 'own', username: 'pemilik', isOwner: true, pin: '135790', aktif: true }), row({ id: 'ksr', username: 'kasir', isOwner: false, pin: '246801', aktif: true })];
+    // Sebelum ada superadmin pun tidak ada yang bisa mereset.
+    expect((await call('/api/admin/reset', { token: b.token, body: {}, ip: '3.3.3.3' })).status).toBe(403);
+    const users = [
+      row({ id: 'sa', username: 'superadmin', isOwner: true, isSuper: true, pin: '975310', aktif: true }),
+      row({ id: 'own', username: 'pemilik', isOwner: true, pin: '135790', aktif: true }),
+      row({ id: 'ksr', username: 'kasir', isOwner: false, pin: '246801', aktif: true }),
+    ];
     await call(`/api/sync/push?store=${a.storeId}`, { token: a.token, body: { changes: users.map((r) => ({ t: 'users', r })) } });
+    expect((await call('/api/admin/reset', { token: b.token, body: { userId: 'own', pin: '135790' } })).status).toBe(403);
     expect((await call('/api/admin/reset', { token: b.token, body: { userId: 'ksr', pin: '246801' } })).status).toBe(403);
-    expect((await call('/api/admin/reset', { token: b.token, body: { userId: 'own', pin: '000000' } })).status).toBe(403);
-    expect((await call('/api/admin/reset', { token: b.token, body: {} })).status).toBe(403);
-    const ok = await call('/api/admin/reset', { token: b.token, body: { userId: 'own', pin: '135790', }, ip: '2.2.2.2' });
+    expect((await call('/api/admin/reset', { token: b.token, body: { userId: 'sa', pin: '000000' } })).status).toBe(403);
+    expect((await call('/api/health')).data.empty).toBe(false);
+    const ok = await call('/api/admin/reset', { token: b.token, body: { userId: 'sa', pin: '975310' }, ip: '2.2.2.2' });
     expect(ok.status).toBe(200);
     expect(ok.data.storeId).not.toBe(a.storeId);
     expect((await call('/api/health')).data).toMatchObject({ empty: true, storeId: ok.data.storeId });
@@ -57,7 +64,7 @@ describe('API demo bersama (Pages Functions + D1)', () => {
   });
   it('percobaan PIN reset dibatasi', async () => {
     const a = await pair();
-    await call(`/api/sync/push`, { token: a.token, body: { changes: [{ t: 'users', r: row({ id: 'own', isOwner: true, pin: '135790', aktif: true }) }] } });
+    await call(`/api/sync/push`, { token: a.token, body: { changes: [{ t: 'users', r: row({ id: 'own', isOwner: true, isSuper: true, pin: '135790', aktif: true }) }] } });
     for (let i = 0; i < 5; i++) expect((await call('/api/admin/reset', { token: a.token, body: { userId: 'own', pin: String(i).repeat(6) }, ip: '9.9.9.9' })).status).toBe(403);
     expect((await call('/api/admin/reset', { token: a.token, body: { userId: 'own', pin: '135790' }, ip: '9.9.9.9' })).status).toBe(429);
   });

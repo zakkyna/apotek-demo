@@ -1,6 +1,6 @@
 // API demo bersama di Cloudflare Pages: kontrak sama dengan server/app.mjs (health, pair, sync push/pull, log, admin),
 // datanya di D1 (binding DB). Bedanya dengan server Node: tanpa lisensi, perangkat tersambung tanpa kode sambung,
-// tanpa backup file, dan ada reset data bersama yang hanya boleh dilakukan pemilik atau superadmin.
+// tanpa backup file, dan ada reset data bersama yang hanya boleh dilakukan superadmin.
 import { D1Store } from '../../server/store-d1.mjs';
 import { validatePush, validateLog, BadRequest, LIMITS } from '../../server/validate.mjs';
 import { checkIntegrity } from '../../server/integrity.mjs';
@@ -60,10 +60,8 @@ export async function onRequest({ request, env }) {
       if (n.length >= 5) return send(429, { error: 'Terlalu banyak percobaan. Tunggu satu menit.' });
       resetTries.set(ip, [...n, Date.now()]);
       const b = await body(request);
-      const boss = (await store.all('users')).filter((u) => (u.isOwner || u.isSuper) && u.pin && u.aktif !== false);
-      const u = boss.find((x) => x.id === b.userId);
-      // Sebelum ada akun pemilik atau superadmin ber-PIN (persiapan baru mulai) belum ada yang perlu dilindungi.
-      if (boss.length && !(u && String(b.pin || '') === String(u.pin))) return send(403, { error: 'Hanya pemilik atau superadmin dengan PIN yang benar yang bisa mengosongkan data.' });
+      const u = (await store.all('users')).find((x) => x.id === b.userId && x.isSuper && x.pin && x.aktif !== false);
+      if (!u || String(b.pin || '') !== String(u.pin)) return send(403, { error: 'Hanya superadmin dengan PIN yang benar yang bisa mengosongkan data.' });
       const next = hex(8);
       await store.reset(next);
       return send(200, { ok: true, storeId: next });

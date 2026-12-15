@@ -44,7 +44,7 @@ function pasang() {
   startSync();
 }
 
-/** Kosongkan data untuk semua orang. Server memeriksa bahwa akunnya pemilik atau superadmin dan PIN-nya benar. */
+/** Kosongkan data untuk semua orang. Server memeriksa bahwa akunnya superadmin dan PIN-nya benar. */
 export async function kosongkanBersama(userId: string, pin: string) {
   const r = await api<{ storeId: string }>('/api/admin/reset', { body: { userId, pin } });
   await kosongkanLokal();

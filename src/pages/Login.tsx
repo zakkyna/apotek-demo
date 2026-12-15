@@ -4,8 +4,6 @@ import { db, deviceCode } from '../db';
 import { logActivity } from '../lib/core';
 import { buatPin, cariAkun, cekPinBaru, cobaKode, cobaPin, rapi } from '../lib/masuk';
 import { APP_MODE } from '../platform/host';
-import { ResetData } from './Setup';
-import { bersama } from '../sync/bersama';
 
 type Tahap = 'nama' | 'pin' | 'baru' | 'ulang' | 'kode';
 const JUDUL: Record<Tahap, string> = { nama: 'Masuk', pin: 'Masukkan PIN', baru: 'Buat PIN baru', ulang: 'Ketik sekali lagi', kode: 'Kode authenticator' };
@@ -20,7 +18,6 @@ export function Login({ onLogin, online }: { onLogin: (id: string) => void; onli
   const [baru, setBaru] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
-  const [reset, setReset] = useState(false);
 
   const pindah = (t: Tahap, e = '') => { setTahap(t); setAngka(''); setErr(e); };
   const masuk = async (u: any) => {
@@ -81,8 +78,6 @@ export function Login({ onLogin, online }: { onLogin: (id: string) => void; onli
         </div>
       )}
       <div className="rest" aria-hidden="true" />
-      {tahap === 'nama' && APP_MODE === 'demo' && !bersama && <div className="tek-b"><button className="ghost" onClick={() => setReset(true)}>Reset data</button></div>}
-      {reset && <ResetData onBatal={() => setReset(false)} />}
     </div>
   );
 }

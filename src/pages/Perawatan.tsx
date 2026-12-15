@@ -9,6 +9,8 @@ import { logActivity } from '../lib/core';
 import { bacaCadangan, buatCadangan, periksaData, pulihkanCadangan } from '../lib/superadmin';
 import { clearLogs, takeLogs } from '../platform/clientLog';
 import { APP_MODE } from '../platform/host';
+import { ResetData } from './Setup';
+import { bersama } from '../sync/bersama';
 
 const waktu = jam;
 export const unduhCadangan = async (a: { id: string; nama: string }) => download(`apotek-${deviceCode()}-${ymd(Date.now())}.json`, await buatCadangan(a), 'application/json');
@@ -18,6 +20,7 @@ export function Perawatan() {
   const { user, toast, go } = useApp();
   const [v, setV] = useState(0);
   const [pulih, setPulih] = useState<ReturnType<typeof bacaCadangan> | null>(null);
+  const [reset, setReset] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const ini = useLiveQuery(() => db.devices.get(deviceCode()), []);
   const cek = useAsync(periksaData, [v]);
@@ -47,10 +50,15 @@ export function Perawatan() {
 
       <section className="card"><h3>Akun</h3><div className="row"><button onClick={() => go('akun')}>Reset PIN pemilik atau karyawan</button></div></section>
 
+      {APP_MODE === 'demo' && user.isSuper && <section className="card"><h3>Reset data</h3>
+        <p className="muted small">{bersama ? 'Mengosongkan data untuk semua orang yang membuka link demo ini, lalu mulai lagi dari persiapan.' : 'Mengosongkan data di perangkat ini, lalu mulai lagi dari persiapan.'}</p>
+        <div className="row"><button className="danger" onClick={() => setReset(true)}>Reset data</button></div></section>}
+
       <section className="card"><h3>Perangkat ini</h3>
         <dl className="rw-d"><dt>Versi</dt><dd>{version}</dd><dt>Nama</dt><dd>{ini?.nama}</dd><dt>Kode</dt><dd>{deviceCode()}</dd><dt>Penyimpanan</dt><dd>{memoryOnly ? 'sementara, hilang saat ditutup' : 'tetap'}</dd><dt>Browser</dt><dd>{navigator.userAgent}</dd>
           <dt>Isi data</dt><dd>{isi?.filter(([, n]) => n).map(([t, n]) => `${t} ${num(n)}`).join(', ') || 'kosong'}</dd></dl>
       </section>
+      {reset && <ResetData user={user} onBatal={() => setReset(false)} />}
       {pulih && <Confirm danger title="Ganti semua data di perangkat ini?" text={`Data sekarang diganti cadangan dari perangkat ${pulih.perangkat}, ${waktu(pulih.dibuatAt)}: ${num(pulih.tabel.products?.length || 0)} barang, ${num(pulih.tabel.sales?.length || 0)} jualan. Tidak bisa dibatalkan.`} yesLabel="Ganti semua"
         onNo={() => setPulih(null)} onYes={async () => { const d = pulih; setPulih(null); try { await pulihkanCadangan(d, actorOf(user)); store.del('strukTerpakai'); setV(v + 1); toast('Data sudah dipulihkan'); } catch (e: any) { toast(e.message, 'err'); } }} />}
     </div>
