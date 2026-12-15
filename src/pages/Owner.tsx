@@ -26,6 +26,7 @@ export function Owner() {
   const openPo = useLiveQuery(() => db.purchaseOrders.filter((x) => x.status === 'draft' || x.status === 'dikirim').toArray(), []) || [];
   const kerja = useLiveQuery(() => db.shifts.where('status').equals('buka').toArray(), []) || [];
   const laporan = useLiveQuery(() => db.reports.where('status').equals('baru').count(), []) || 0;
+  const opname = useLiveQuery(() => db.stockOpnames.filter((o) => o.status === 'menunggu').first(), []);
   const hapus = useLiveQuery(() => db.activityLogs.where('createdAt').aboveOrEqual(t0).filter((l) => l.aksi === 'Hapus barang di belanjaan').count(), [t0]) || 0;
 
   const h = hariBerjalan(sales);
@@ -64,7 +65,7 @@ export function Owner() {
             <span className="grow"><b className={x.status === 'void' ? 'void' : ''}>{rp(x.total)}</b><div className="muted small">{metodeNama(x.metodeBayar)}, kasir {x.kasirNama}{x.status === 'void' ? ', dibatalkan' : ''}</div></span></li>)}</ul> : <p className="muted small">Belum ada transaksi.</p>}
           <p className="muted small jaga">{kerja.length ? <>Sedang kerja: <b>{[...new Set(kerja.map((s) => s.kasirNama))].join(', ')}</b></> : 'Tidak ada yang sedang kerja.'}</p>
         </section>
-        <PerluDitindak laporan={laporan} hapus={hapus} openPo={openPo} hariIniSales={sales.filter((s) => s.createdAt >= t0)} />
+        <PerluDitindak laporan={laporan} opname={opname} hapus={hapus} openPo={openPo} hariIniSales={sales.filter((s) => s.createdAt >= t0)} />
       </div>
 
       <div className="grid2 lead">
@@ -89,7 +90,7 @@ export function Owner() {
 }
 
 /** Satu baris per urusan, hanya yang ada isinya. Angka di kiri, yang paling mendesak disebut, satu tombol di kanan. */
-function PerluDitindak({ laporan, hapus, openPo, hariIniSales }: { laporan: number; hapus: number; openPo: any[]; hariIniSales: any[] }) {
+function PerluDitindak({ laporan, opname, hapus, openPo, hariIniSales }: { laporan: number; opname: any; hapus: number; openPo: any[]; hariIniSales: any[] }) {
   const { go } = useApp();
   const { cat, low, ed, due } = usePerhatian();
   const [bukaEd, setBukaEd] = useState(false);
@@ -101,6 +102,7 @@ function PerluDitindak({ laporan, hapus, openPo, hariIniSales }: { laporan: numb
   const rows = [
     due.length && { k: 'utang', n: due.length, warna: daysUntil(due[0].jatuhTempo) < 0 ? 'late' : 'soon', t: 'Utang harus dibayar', d: `${due[0].supplierNama}, ${rp(due[0].total - due[0].terbayar)}, ${lewat(due[0].jatuhTempo)}`, a: 'Bayar', on: () => go('utang') },
     laporan && { k: 'laporan', n: laporan, warna: 'late', t: 'Laporan pelanggan', d: 'Belum ditangani', a: 'Lihat', on: () => go('awas') },
+    opname && { k: 'opname', n: 1, warna: 'soon', t: 'Stock opname menunggu disetujui', d: `${opname.cakupan}, dihitung ${opname.dikirimOleh}`, a: 'Periksa', on: () => go('opname') },
     hapus + tanpa + batal && { k: 'kasir', n: hapus + tanpa + batal, warna: 'soon', t: 'Cek kasir hari ini', d: [batal && `${batal} transaksi dibatalkan`, hapus && `${hapus} barang dihapus`, tanpa && `${tanpa} transaksi tanpa struk`].filter(Boolean).join(', '), a: 'Lihat', on: () => go('awas') },
     low.length && { k: 'stok', n: low.length, warna: habis.length ? 'late' : 'soon', t: habis.length === low.length ? 'Stok habis' : 'Stok hampir habis', d: urut.slice(0, 2).map((p) => p.nama).join(', ') + (low.length > 2 ? `, dan ${low.length - 2} lainnya` : ''), a: 'Pesan', on: () => go('pembelian/saran') },
     ed.length && { k: 'ed', n: ed.length, warna: ed[0].d < 0 ? 'late' : 'soon', t: ed[0].d < 0 ? 'Sudah atau segera kedaluwarsa' : 'Segera kedaluwarsa', d: `${ed[0].p.nama}, ${lewat(ed[0].b.ed)}`, a: bukaEd ? 'Tutup' : 'Lihat', on: () => setBukaEd((v) => !v) },
