@@ -10,7 +10,7 @@ import { priceCart, promoActive, type CartLine } from '../lib/pricing';
 import { createSale, METODE, logActivity } from '../lib/core';
 import { mulaiKerja } from '../lib/absen';
 import { ReceiptModal, usePrinter } from './Receipt';
-import { KodeBaru } from './BarangForm';
+import { KodeBaru, KodeTakDikenal } from './BarangForm';
 import { LaciIngat } from './Laci';
 
 export function useCatalog() {
@@ -223,7 +223,7 @@ export function Pos() {
         <ScanBox big grab autoFocus inputRef={inp} label="Cari obat" placeholder="Scan atau ketik nama obat" value={q} onChange={setQ} onCode={onCode} />
         <button className="cek-b" onClick={() => setCekHarga(true)}><Icon name="tag" size={22} />Cek harga</button>
         {!cukup && <p className="cari-k">{q.trim() ? `Ketik ${minHuruf - q.trim().length} huruf lagi` : 'Scan barcodenya, atau ketik nama obat'}</p>}
-        {cukup && q.trim() && !results.length && <div className="empty"><b>{angka ? `Kode ${q.trim()} belum terdaftar` : `"${q.trim()}" tidak ditemukan`}</b>{angka && <button className="primary" onClick={() => setKode(q.trim())}>Daftarkan kode ini</button>}</div>}
+        {cukup && q.trim() && !results.length && (angka ? <KodeTakDikenal kode={q.trim()} onDaftar={() => setKode(q.trim())} /> : <div className="empty"><b>"{q.trim()}" tidak ditemukan</b></div>)}
         {results.length > 0 && <div className="grid">
           {results.map((p) => {
             const us = cat.unitsOf(p.id);
@@ -352,7 +352,7 @@ function CekHarga({ cat, promos, mtypes, minHuruf, onClose }: { cat: any; promos
       </div>
         : results.length > 0 ? <div className="op-l">{results.map((x: any) => <button key={x.id} onClick={() => setPilih({ pid: x.id })}>{x.nama}</button>)}</div>
         : kurang > 0 ? (q.trim() ? <p className="cari-k">Ketik {kurang} huruf lagi</p> : null)
-        : q.trim() ? <div className="empty"><b>{sepertiKode(q) ? `Kode ${q.trim()} belum terdaftar` : `"${q.trim()}" tidak ditemukan`}</b></div> : null}
+        : q.trim() ? (sepertiKode(q) ? <KodeTakDikenal kode={q.trim()} /> : <div className="empty"><b>"{q.trim()}" tidak ditemukan</b></div>) : null}
     </Modal>
   );
 }

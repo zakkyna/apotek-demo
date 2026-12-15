@@ -9,6 +9,7 @@ import { useCatalog, stockText } from './Pos';
 import { dueBadge } from './Payables';
 import { Owner } from './Owner';
 import { LaciIngat, useLaci, teksTerakhir } from './Laci';
+import { KodeBaruPanel } from './KodeBelumAda';
 
 /** Beranda: pemilik (atau yang boleh lihat laporan dan pengawasan) melihat dasbor lengkap; karyawan melihat pintasan kerja. */
 export function Beranda() {
@@ -142,6 +143,7 @@ export function Home() {
         {can('payable.pay') && <div><span>Utang ke distributor</span><b className="big-num">{rp(sisaUtang)}</b><small>{utang.length} faktur belum lunas</small></div>}
       </div>
       <TodayOwner />
+      <KodeBaruPanel />
       <h2>Perlu diperhatikan</h2>
       <Attention showUtang={can('payable.pay')} />
     </div>

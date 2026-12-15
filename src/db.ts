@@ -9,8 +9,8 @@ import Dexie, { type Table } from 'dexie';
 export type Meta = { id: string; createdAt: number; updatedAt: number; deviceId: string; syncStatus: 'local' | 'synced' };
 export type Rec = Meta & Record<string, any>;
 
-export { TABLES, TABLES_V2, TABLES_V3, TABLES_V4, TABLES_V5, TABLES_V6, TABLES_V7, TABLES_V8, TABLE_NAMES } from '../shared/schema.mjs';
-import { TABLES, TABLES_V2, TABLES_V3, TABLES_V4, TABLES_V5, TABLES_V6, TABLES_V7, TABLES_V8 } from '../shared/schema.mjs';
+export { TABLES, TABLES_V2, TABLES_V3, TABLES_V4, TABLES_V5, TABLES_V6, TABLES_V7, TABLES_V8, TABLES_V9, TABLE_NAMES } from '../shared/schema.mjs';
+import { TABLES, TABLES_V2, TABLES_V3, TABLES_V4, TABLES_V5, TABLES_V6, TABLES_V7, TABLES_V8, TABLES_V9 } from '../shared/schema.mjs';
 
 export class ApotekDB extends Dexie {
   users!: Table<Rec, string>;
@@ -45,6 +45,7 @@ export class ApotekDB extends Dexie {
   cashMoves!: Table<Rec, string>;
   devices!: Table<Rec, string>;
   categories!: Table<Rec, string>;
+  notes!: Table<Rec, string>;
 
   constructor(name = 'apotek-pos-demo', opts?: any) {
     super(name, opts);
@@ -56,6 +57,7 @@ export class ApotekDB extends Dexie {
     this.version(6).stores(TABLES_V6);
     this.version(7).stores(TABLES_V7);
     this.version(8).stores(TABLES_V8);
+    this.version(9).stores(TABLES_V9);
   }
 }
 
@@ -118,9 +120,16 @@ export function stamp<T extends Record<string, any>>(o: T, isNew = true): T & Me
   return { ...(o as any), id: (o as any).id ?? uid(), createdAt: isNew ? ((o as any).createdAt ?? t) : (o as any).createdAt, updatedAt: t, deviceId: deviceCode(), syncStatus: 'local' };
 }
 
-export async function put(table: keyof ApotekDB, o: Record<string, any>) {
+/** Tabel data barang: tiap baris mencatat akun pengubahnya (olehId), supaya induk bisa menolak yang tak berizin. */
+const TABEL_BARANG = new Set(['products', 'productUnits', 'categories']);
+
+/** olehId: pengubah yang dipaksakan (migrasi sistem); biasanya kosong dan diambil dari akun yang sedang masuk. */
+export async function put(table: keyof ApotekDB, o: Record<string, any>, olehId?: string | null) {
   const isNew = !o.id || !(await (db as any)[table].get(o.id));
   const rec = stamp(o, isNew);
+  // Akun yang sedang masuk; tanpa akun (migrasi saat buka aplikasi, data contoh) olehId yang sudah ada dipertahankan.
+  const oleh = TABEL_BARANG.has(table as string) ? olehId ?? store.get('sessionUser') : null;
+  if (oleh) (rec as any).olehId = oleh;
   await (db as any)[table].put(rec);
   return rec;
 }

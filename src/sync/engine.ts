@@ -44,8 +44,17 @@ export async function pushOnce(): Promise<number> {
       for (const r of rows) changes.push({ t, r });
     }
     if (!changes.length) return sent;
-    await api('/api/sync/push?' + toko(), { body: { changes }, timeoutMs: 60000 });
+    const jawab = await api<{ rejected?: { t: string; id: string; r: any }[] }>('/api/sync/push?' + toko(), { body: { changes }, timeoutMs: 60000 });
     await db.transaction('rw', TABLE_NAMES.map(T), async () => {
+      // Baris yang ditolak induk (pengubahnya tak berizin): pakai versi induk, atau buang bila induk belum punya. Tidak dikirim ulang.
+      for (const x of jawab?.rejected || []) {
+        if (!TABLE_NAMES.includes(x.t)) continue;
+        const sent = changes.find((c) => c.t === x.t && c.r.id === x.id);
+        const cur = await T(x.t).get(x.id);
+        if (!cur || !sent || cur.updatedAt !== sent.r.updatedAt || cur.syncStatus !== 'local') continue;
+        if (x.r) await T(x.t).put({ ...x.r, syncStatus: 'synced' }); else await T(x.t).delete(x.id);
+        clientLog('warn', `perubahan ${x.t} ditolak induk, dikembalikan ke versi induk`, { id: x.id });
+      }
       for (const { t, r } of changes) {
         const cur = await T(t).get(r.id);
         if (cur && cur.updatedAt === r.updatedAt && cur.syncStatus === 'local') await T(t).update(r.id, { syncStatus: 'synced' });

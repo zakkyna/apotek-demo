@@ -48,13 +48,13 @@ async function seed() {
   await put('users', { id: 'u-sari', nama: 'Sari', username: 'sari', pin: '101010', roles: ['kasir'], extraPerms: [], revokedPerms: [], isOwner: false, aktif: true });
   await put('users', { id: 'u-andi', nama: 'Andi', username: 'andi', pin: '303030', roles: ['kasir', 'apoteker'], extraPerms: [], revokedPerms: ['purchase.create'], isOwner: false, aktif: true });
 
-  await put('categories', { id: KAT_ALKES, nama: 'Alat kesehatan' });
+  await put('categories', { id: KAT_ALKES, nama: 'Alat kesehatan' }, owner.id);
   for (const p of PRODUCTS) {
-    await put('products', { id: p.id, sku: p.sku, nama: p.nama, tipe: 'obat', golongan: p.golongan, kategoriId: (p as any).kategoriId || '', minStok: p.minStok, aktif: true });
-    for (const u of satukanKode(p.units.map(([n, isi, h, bc]: any) => U(p.id, n, isi, h, bc)))) await put('productUnits', u);
+    await put('products', { id: p.id, sku: p.sku, nama: p.nama, tipe: 'obat', golongan: p.golongan, kategoriId: (p as any).kategoriId || '', minStok: p.minStok, aktif: true }, owner.id);
+    for (const u of satukanKode(p.units.map(([n, isi, h, bc]: any) => U(p.id, n, isi, h, bc)))) await put('productUnits', u, owner.id);
   }
-  await put('products', { id: 'p-rac-a', sku: 'RAC-001', nama: 'Racikan A (puyer demam)', tipe: 'racikan', golongan: 'Racikan', minStok: 5, aktif: true });
-  await put('productUnits', U('p-rac-a', 'bungkus', 1, 3000, '8990000000127'));
+  await put('products', { id: 'p-rac-a', sku: 'RAC-001', nama: 'Racikan A (puyer demam)', tipe: 'racikan', golongan: 'Racikan', minStok: 5, aktif: true }, owner.id);
+  await put('productUnits', U('p-rac-a', 'bungkus', 1, 3000, '8990000000127'), owner.id);
 
   for (const [id, nama, tel] of [['s-sehat', 'PBF Sehat Sentosa', '021-0000001'], ['s-mitra', 'PBF Mitra Farma', '021-0000002'], ['s-anugerah', 'PBF Anugerah Medika', '021-0000003']]) await put('suppliers', { id, nama, telepon: tel, alamat: '' });
 
@@ -239,6 +239,6 @@ async function seed() {
   const r = await db.recipes.get('r-rac-a');
   const est = await recipeEstimate(r, 1);
   const unit = await db.productUnits.get('p-rac-a-bungkus');
-  await put('productUnits', { ...unit, hargaJual: est.hargaDefault });
+  await put('productUnits', { ...unit, hargaJual: est.hargaDefault }, owner.id);
   await logActivity(null, 'Data contoh dibuat', `Tanggal ${todayYmd()}`);
 }

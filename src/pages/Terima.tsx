@@ -7,7 +7,7 @@ import { rp, tgl, ymd, addDays } from '../lib/fmt';
 import { createPurchase, addStock, findDuplicateFaktur, lotNilai, type LotIn } from '../lib/core';
 import { findUnit, sepertiKode } from '../lib/scan';
 import { useCatalog, stockText } from './Pos';
-import { BarangForm } from './BarangForm';
+import { BarangForm, KodeTakDikenal } from './BarangForm';
 
 type Lot = { ed: string; noBatch: string; n: Record<string, number> };
 type Item = { productId: string; nama: string; unitNama: string; harga: number; lots: Lot[] };
@@ -25,7 +25,7 @@ export const jadiPcs = (units: any[], n: Record<string, number>) => units.reduce
  * Barang yang belum ada di daftar bisa dibuat dari sini tanpa meninggalkan isian.
  */
 export function TerimaBarang({ onClose, po, pid }: { onClose: () => void; po?: any; pid?: string }) {
-  const { user, toast, approve } = useApp();
+  const { user, toast, approve, can } = useApp();
   const cat = useCatalog();
   const sups = useLiveQuery(() => db.suppliers.toArray(), []) || [];
   const faktur = useLiveQuery(() => db.purchases.toArray(), []);
@@ -63,7 +63,7 @@ export function TerimaBarang({ onClose, po, pid }: { onClose: () => void; po?: a
     const u = findUnit(c, cat.units), p = u && obat.find((x) => x.id === u.productId);
     if (p) return tambah(p, u);
     if (hasil.length === 1) return tambah(hasil[0]);
-    if (!hasil.length) setBaru(angka ? { nama: '', barcode: c } : { nama: c, barcode: '' });
+    if (!hasil.length && can('product.manage')) setBaru(angka ? { nama: '', barcode: c } : { nama: c, barcode: '' });
   };
 
   const lots = (): LotIn[] => items.flatMap((i) => {
@@ -120,7 +120,9 @@ export function TerimaBarang({ onClose, po, pid }: { onClose: () => void; po?: a
       <div className="cari-b">
         <ScanBox label="Cari barang yang datang" placeholder={items.length ? 'Scan atau ketik barang berikutnya' : 'Scan atau ketik nama barang'} value={q} onChange={setQ} onCode={onCode} />
         {s.length >= 2 && <div className="pilih-l">{hasil.map((p) => <button key={p.id} onClick={() => tambah(p)}>{p.nama}<small>stok {stockText(cat.stock(p.id), cat.unitsOf(p.id))}</small></button>)}
-          <button className="baru-b" onClick={() => setBaru(angka ? { nama: '', barcode: q.trim() } : { nama: q.trim(), barcode: '' })}><Icon name="plus" size={18} />Barang baru{angka ? ` dengan barcode ${q.trim()}` : `: ${q.trim()}`}</button></div>}
+          {can('product.manage')
+            ? <button className="baru-b" onClick={() => setBaru(angka ? { nama: '', barcode: q.trim() } : { nama: q.trim(), barcode: '' })}><Icon name="plus" size={18} />Barang baru{angka ? ` dengan barcode ${q.trim()}` : `: ${q.trim()}`}</button>
+            : !hasil.length && (angka ? <KodeTakDikenal kode={q.trim()} /> : <p className="muted small">Barang belum terdaftar. Minta pemilik atau apoteker menambahkannya.</p>)}</div>}
       </div>
       {total > 0 && <p className="change">Total {rp(total)}</p>}
       <div className="row end"><button className="ghost" onClick={onClose}>Batal</button><button className="primary" disabled={!items.length || busy} onClick={() => save()}>Simpan</button></div>

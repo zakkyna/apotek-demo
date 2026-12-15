@@ -6,4 +6,5 @@ export declare const TABLES_V5: Record<string, string>;
 export declare const TABLES_V6: Record<string, string>;
 export declare const TABLES_V7: Record<string, string>;
 export declare const TABLES_V8: Record<string, string>;
+export declare const TABLES_V9: Record<string, string>;
 export declare const TABLE_NAMES: string[];

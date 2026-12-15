@@ -2,6 +2,7 @@
  * Hapus hanya menandai dihapus (supaya ikut tersinkron); barang yang memakainya dipindah dulu. */
 import { db, put } from '../db';
 import { changeCollector, logActivity, tx, type Actor } from './core';
+import { pemilikSistem } from './barang';
 
 /** Id tetap supaya semua perangkat memakai baris yang sama, tidak dobel. */
 export const KAT_ALKES = 'kat-alkes';
@@ -78,14 +79,15 @@ export async function hapusKategori(id: string, penggantiId: string, actor: Acto
 export async function pindahkanGolonganLama() {
   return tx(async () => {
     const lama = (await db.products.toArray()).filter((p) => p.golongan === 'Alkes');
+    const pemilik = await pemilikSistem();
     let kat = await db.categories.get(KAT_ALKES);
     let n = 0;
     if (!kat) {
       const s: any = await db.settings.get('main');
-      if (lama.length || (s && !s.setup)) { kat = await put('categories', { id: KAT_ALKES, nama: 'Alat kesehatan' }); n++; }
+      if (lama.length || (s && !s.setup)) { kat = await put('categories', { id: KAT_ALKES, nama: 'Alat kesehatan' }, pemilik); n++; }
     }
     const kid = aktif(kat) ? KAT_ALKES : '';
-    for (const p of lama) { await put('products', { ...p, golongan: '', kategoriId: kid }); n++; }
+    for (const p of lama) { await put('products', { ...p, golongan: '', kategoriId: kid }, p.olehId || pemilik); n++; }
     return n;
   });
 }

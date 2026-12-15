@@ -53,4 +53,7 @@ export const TABLES_V7 = { ...TABLES_V6, devices: 'id, syncStatus' };
 /** Versi 8: kategori barang milik pemilik (golongan obat tetap 3 pilihan resmi di barang). */
 export const TABLES_V8 = { ...TABLES_V7, categories: 'id, nama, syncStatus' };
 
-export const TABLE_NAMES = Object.keys(TABLES_V8);
+/** Versi 9: catatan dari kasir ke pemilik/apoteker (mis. kode barang yang belum terdaftar). */
+export const TABLES_V9 = { ...TABLES_V8, notes: 'id, status, createdAt, syncStatus' };
+
+export const TABLE_NAMES = Object.keys(TABLES_V9);

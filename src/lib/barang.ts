@@ -1,7 +1,8 @@
 /* Data induk barang: satu barang hanya tercatat sekali. Stok ditambahkan ke barang yang sudah ada. */
 import { db, put, uid } from '../db';
-import { changeCollector, logActivity, tx, type Actor } from './core';
+import { changeCollector, logActivity, tx, wajibIzin, PESAN_IZIN, type Actor } from './core';
 import { codesOf, normCode } from './scan';
+import { tandaiKodeTerdaftar } from './catatan';
 
 /** Bentuk nama untuk dibandingkan: "Paracetamol 500mg  Tablet" sama dengan "paracetamol 500 mg tablet". Koma desimal dijaga. */
 export const normNama = (s: string) => String(s || '').toLowerCase().replace(/(\d)[.,](?=\d)/g, '$1koma').replace(/[^a-z0-9]/g, '');
@@ -55,8 +56,15 @@ export function satukanKode(units: any[]) {
   });
 }
 
+/** Pemilik yang dianggap pengubah untuk perbaikan data otomatis saat aplikasi dibuka (bukan perbuatan akun yang kebetulan sedang masuk). */
+export async function pemilikSistem(): Promise<string | undefined> {
+  const us = await db.users.toArray();
+  return (us.find((u) => u.isOwner && !u.isSuper && u.aktif !== false) || us.find((u) => u.isOwner))?.id;
+}
+
 /** Data lama yang barcodenya per satuan dipindah ke satuan terkecil. Hanya menulis baris yang berubah, aman dijalankan berulang. */
 export async function satukanBarcodeLama() {
+  const pemilik = await pemilikSistem();
   const semua = await db.productUnits.toArray();
   const per = new Map<string, any[]>();
   for (const u of semua) per.set(u.productId, [...(per.get(u.productId) || []), u]);
@@ -65,15 +73,35 @@ export async function satukanBarcodeLama() {
     const urut = [...us].sort((a, b) => (a.isiPcs || 0) - (b.isiPcs || 0));
     for (const [i, u] of satukanKode(urut).entries()) {
       if ((u.barcode || null) === (urut[i].barcode || null) && codesOf(u).join() === codesOf(urut[i]).join()) continue;
-      await put('productUnits', u); n++;
+      await put('productUnits', u, u.olehId || pemilik); n++;
     }
   }
   return n;
 }
 
-/** Simpan barang baru atau perubahan barang. Menolak barang yang sudah ada. */
-export async function saveProduct(prod: any, unitsIn: any[], actor: Actor, approver?: Actor | null) {
+/** Yang hanya boleh mengubah harga jual (price.change tanpa product.manage): nama, isi, dan barcode satuan tidak disentuh. */
+async function ubahHargaSaja(prod: any, unitsIn: any[], actor: Actor) {
+  const old = prod.id ? await db.products.get(prod.id) : null;
+  if (!old) throw new Error(PESAN_IZIN);
+  const orig = await db.productUnits.where('productId').equals(old.id).toArray();
+  const units = unitsIn.map(U);
+  if (units.length !== orig.length || units.some((u) => { const o = orig.find((x) => x.id === u.id); return !o || o.nama !== u.nama || o.isiPcs !== u.isiPcs; })) throw new Error('Anda hanya bisa mengubah harga jual.');
+  const harga = changeCollector(actor);
+  for (const u of units) {
+    const o = orig.find((x) => x.id === u.id)!;
+    if (o.hargaJual === u.hargaJual) continue;
+    const rec = await put('productUnits', { ...o, hargaJual: u.hargaJual });
+    await harga.log('harga', rec.id, `${old.nama} / ${rec.nama}`, 'hargaJual', o.hargaJual, rec.hargaJual);
+  }
+  if (harga.list.length) await logActivity(actor, 'Ubah harga jual', `${old.nama} · ${harga.list.length} satuan`, { perubahan: harga.list });
+  return old;
+}
+
+/** Simpan barang baru atau perubahan barang. Menolak barang yang sudah ada. Hanya akun yang sendiri berizin (product.manage; ubah harga saja: price.change). */
+export async function saveProduct(prod: any, unitsIn: any[], actor: Actor) {
   return tx(async () => {
+    const izin = await wajibIzin(actor, 'product.manage', 'price.change');
+    if (!izin.has('product.manage')) return ubahHargaSaja(prod, unitsIn, actor);
     const nama = String(prod.nama || '').trim().replace(/\s+/g, ' ');
     if (!nama) throw new Error('Isi nama barang');
     const units = satukanKode(unitsIn.map(U));
@@ -106,16 +134,17 @@ export async function saveProduct(prod: any, unitsIn: any[], actor: Actor, appro
       } else await lain.log('satuan', rec.id, `${saved.nama} / ${rec.nama}`, 'dibuat', null, `${rec.isiPcs} pcs @ ${rec.hargaJual}`);
     }
     for (const o of orig) if (!units.find((u) => u.id === o.id)) { await db.productUnits.delete(o.id); await lain.log('satuan', o.id, `${saved.nama} / ${o.nama}`, 'dihapus', o.nama, null); }
-    const ok = approver && approver.id !== actor.id ? { disetujuiId: approver.id, disetujuiNama: approver.nama } : {};
-    if (harga.list.length) await logActivity(actor, 'Ubah harga jual', `${saved.nama} · ${harga.list.length} satuan`, { perubahan: harga.list, ...ok });
-    if (!old || lain.list.length) await logActivity(actor, old ? 'Ubah produk' : 'Tambah produk', saved.nama, { perubahan: lain.list, ...(old ? {} : ok) });
+    if (harga.list.length) await logActivity(actor, 'Ubah harga jual', `${saved.nama} · ${harga.list.length} satuan`, { perubahan: harga.list });
+    if (!old || lain.list.length) await logActivity(actor, old ? 'Ubah produk' : 'Tambah produk', saved.nama, { perubahan: lain.list });
+    await tandaiKodeTerdaftar(kode, actor);
     return saved;
   });
 }
 
 /** Daftarkan kode hasil scan ke barang yang sudah ada (disimpan di satuan terkecilnya), supaya scan berikutnya langsung ketemu. */
-export async function linkBarcode(unitId: string, code: string, actor: Actor, approver?: Actor | null) {
+export async function linkBarcode(unitId: string, code: string, actor: Actor) {
   return tx(async () => {
+    await wajibIzin(actor, 'product.manage');
     const c = normCode(code);
     const u0 = await db.productUnits.get(unitId);
     if (!c || !u0) throw new Error('Barcode kosong');
@@ -127,7 +156,8 @@ export async function linkBarcode(unitId: string, code: string, actor: Actor, ap
     const p = await db.products.get(u.productId);
     const col = changeCollector(actor);
     await col.log('satuan', u.id, `${p?.nama} / ${u.nama}`, 'barcode', codesOf(u).join(', '), codesOf(rec).join(', '));
-    await logActivity(actor, 'Daftarkan barcode', `${p?.nama} / ${u.nama} · ${c}`, { perubahan: col.list, ...(approver && approver.id !== actor.id ? { disetujuiId: approver.id, disetujuiNama: approver.nama } : {}) });
+    await logActivity(actor, 'Daftarkan barcode', `${p?.nama} / ${u.nama} · ${c}`, { perubahan: col.list });
+    await tandaiKodeTerdaftar([c], actor);
     return rec;
   });
 }
@@ -183,8 +213,9 @@ export type Bahan = { productId: string; nama: string; unitNama: string; qty: nu
 export type RacikanIn = { id?: string | null; productId?: string | null; nama: string; satuanHasil: string; hasilPerResep: number; biayaRacik: number; komponen: Bahan[]; hargaJual: number };
 
 /** Simpan racikan: nama, isi, dan harga jual. Stok bahan maupun stok racikan tidak berubah. */
-export async function saveRacikan(r: RacikanIn, actor: Actor, approver?: Actor | null) {
+export async function saveRacikan(r: RacikanIn, actor: Actor) {
   return tx(async () => {
+    await wajibIzin(actor, 'recipe.manage', 'product.manage');
     const nama = String(r.nama || '').trim().replace(/\s+/g, ' ');
     if (!nama) throw new Error('Isi nama racikan');
     if (!r.komponen.length || r.komponen.some((k) => !k.productId || !(k.qtyPcs > 0))) throw new Error('Lengkapi isi racikannya');
@@ -209,7 +240,7 @@ export async function saveRacikan(r: RacikanIn, actor: Actor, approver?: Actor |
     const desc = (x: any) => (x ? `${x.komponen.map((k: any) => `${k.nama} ${k.qty} ${k.unitNama}`).join(' + ')} → ${x.hasilPerResep} ${x.satuanHasil}` : null);
     await col.log('racikan', saved.id, nama, 'isi racikan', desc(old), desc(saved));
     if (u0) await col.log('harga', u.id, `${nama} / ${satuan}`, 'hargaJual', u0.hargaJual, hargaJual);
-    await logActivity(actor, old ? 'Ubah racikan' : 'Tambah racikan', nama, { perubahan: col.list, ...(approver && approver.id !== actor.id ? { disetujuiId: approver.id, disetujuiNama: approver.nama } : {}) });
+    await logActivity(actor, old ? 'Ubah racikan' : 'Tambah racikan', nama, { perubahan: col.list });
     return saved;
   });
 }

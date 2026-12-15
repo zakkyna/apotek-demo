@@ -7,6 +7,8 @@ import { newBarcode } from '../lib/core';
 import { saveProduct, linkBarcode, similar, BarangGanda, normNama, satukanKode } from '../lib/barang';
 import { normCode } from '../lib/scan';
 import { tambahKategori, TANPA_KATEGORI } from '../lib/kategori';
+import { kirimCatatanKode } from '../lib/catatan';
+import { PESAN_IZIN } from '../lib/core';
 import { LabelDialog } from './Products';
 
 const BENTUK: [string, [string, number][]][] = [['Tablet atau kapsul', [['pcs', 1], ['strip', 10], ['box', 100]]], ['Botol', [['botol', 1]]], ['Tube atau pot', [['tube', 1]]], ['Lainnya', [['pcs', 1]]]];
@@ -21,7 +23,7 @@ export function BarangForm({ prod, units: awal, nama, barcode, products, onClose
   prod?: any; units?: any[]; nama?: string; barcode?: string; products: any[]; onClose: () => void;
   onSaved: (p: any) => void; onPilih?: (p: any) => void;
 }) {
-  const { can, approve, toast, user } = useApp();
+  const { can, toast, user } = useApp();
   const baru = !prod?.id;
   const [p, setP] = useState<any>({ sku: '', tipe: 'obat', golongan: 'Bebas', kategoriId: '', minStok: 0, aktif: true, nama: nama || '', ...(prod || {}) });
   const [bentuk, setBentuk] = useState(BENTUK[0][0]);
@@ -40,7 +42,8 @@ export function BarangForm({ prod, units: awal, nama, barcode, products, onClose
   const tambahKat = async () => {
     try { const c = await tambahKategori(katBaru || '', actorOf(user)); setP({ ...p, kategoriId: c.id }); setKatBaru(null); toast(`Kategori ${c.nama} ditambahkan`); } catch (e: any) { toast(e.message, 'err'); }
   };
-  const bolehData = baru || can('product.manage');
+  const bolehData = can('product.manage');
+  const bolehHarga = bolehData || can('price.change');
   const upd = (i: number, k: string, v: any) => setUnits(units.map((u, j) => (j === i ? { ...u, [k]: v } : u)));
   const pilihBentuk = (b: string) => { setBentuk(b); setUnits(BENTUK.find((x) => x[0] === b)![1].map(([n, i]) => satuan(n, i))); };
   const kecil = units.find((u) => Number(u.isiPcs) === 1) || units[0];
@@ -49,16 +52,13 @@ export function BarangForm({ prod, units: awal, nama, barcode, products, onClose
 
   const save = async () => {
     const kosong = units.find((u) => !(u.hargaJual > 0));
+    if (!bolehHarga) return toast(PESAN_IZIN, 'err');
     if (!p.nama.trim()) return toast('Isi nama barang', 'err');
     if (kosong) return toast(`Isi harga jual per ${kosong.nama || 'satuan'}`, 'err');
     setBusy(true);
     try {
-      let by: any = null;
-      if (baru && !can('product.manage')) { by = await approve('product.manage', `Tambah barang baru ${p.nama.trim()}`); if (!by) return; }
-      const berubah = !baru && units.some((u) => { const o = awal?.find((x) => x.id === u.id); return o && o.hargaJual !== u.hargaJual; });
-      if (berubah) { by = await approve('price.change', `Ubah harga jual ${p.nama}: ${units.filter((u) => awal?.find((x) => x.id === u.id)?.hargaJual !== u.hargaJual).map((u) => `${u.nama} jadi Rp${u.hargaJual.toLocaleString('id-ID')}`).join(', ')}`); if (!by) return; }
       const isi = units.map((u) => (u === kecil ? { ...u, barcode: kode.trim() || null } : { ...u, barcode: null }));
-      const saved = await saveProduct(p, isi, actorOf(user), by && by.id !== user.id ? actorOf(by) : null);
+      const saved = await saveProduct(p, isi, actorOf(user));
       toast(baru ? `${saved.nama} ditambahkan` : 'Perubahan tersimpan'); onSaved(saved);
     } catch (e: any) { if (e instanceof BarangGanda) setGanda({ produk: e.produk, m: e.message }); else toast(e.message, 'err'); } finally { setBusy(false); }
   };
@@ -98,7 +98,7 @@ export function BarangForm({ prod, units: awal, nama, barcode, products, onClose
         <label>Ingatkan kalau stok di bawah ({units[0]?.nama || 'pcs'})<input type="number" inputMode="numeric" value={p.minStok || ''} disabled={!bolehData} placeholder="0" onChange={(e) => setP({ ...p, minStok: e.target.value })} /></label>
         <label>Kode barang<input value={p.sku} disabled={!bolehData} placeholder="dibuat otomatis" onChange={(e) => { setP({ ...p, sku: e.target.value }); setGanda(null); }} /></label>
       </div></details>
-      <div className="row end"><button className="ghost" onClick={onClose}>Batal</button><button className="primary" disabled={busy || !!sama} onClick={save}>Simpan</button></div>
+      <div className="row end"><button className="ghost" onClick={onClose}>Batal</button><button className="primary" disabled={busy || !!sama || !bolehHarga} onClick={save}>Simpan</button></div>
       {label && <LabelDialog item={label} onClose={() => setLabel(null)} />}
     </Modal>
   );
@@ -106,14 +106,13 @@ export function BarangForm({ prod, units: awal, nama, barcode, products, onClose
 
 /** Barcode yang belum terdaftar dipasang ke barang yang sudah ada, atau jadi barang baru. */
 export function KodeBaru({ code, cat, onClose, onDone }: { code: string; cat: any; onClose: () => void; onDone: (unit: any, baru?: any) => void }) {
-  const { approve, toast, user } = useApp();
+  const { toast, user } = useApp();
   const [q, setQ] = useState('');
   const [p, setP] = useState<any>(null);
   const [baru, setBaru] = useState(false);
   const list = q.trim().length >= 2 ? cat.products.filter((x: any) => x.nama.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 8) : [];
   const pasang = async (u: any) => {
-    const a = await approve('product.manage', `Pasang barcode ${code} ke ${p.nama}`); if (!a) return;
-    try { const r = await linkBarcode(u.id, code, actorOf(user), actorOf(a)); toast('Barcode terdaftar'); onDone(r); } catch (e: any) { toast(e.message, 'err'); }
+    try { const r = await linkBarcode(u.id, code, actorOf(user)); toast('Barcode terdaftar'); onDone(r); } catch (e: any) { toast(e.message, 'err'); }
   };
   if (baru) return <BarangForm nama={q} barcode={code} products={cat.products} onClose={() => setBaru(false)} onSaved={(x) => onDone(null, x)} onPilih={(x) => { setBaru(false); setP(x); }} />;
   return (
@@ -129,4 +128,17 @@ export function KodeBaru({ code, cat, onClose, onDone }: { code: string; cat: an
       </>}
     </Modal>
   );
+}
+
+/**
+ * Kode yang tidak dikenal. Yang berizin ubah data barang bisa mendaftarkannya; yang lain (kasir) hanya mengabari
+ * pemilik atau apoteker, dan tidak bisa membuat atau menautkan barcode.
+ */
+export function KodeTakDikenal({ kode, onDaftar }: { kode: string; onDaftar?: () => void }) {
+  const { can, toast, user } = useApp();
+  const c = normCode(kode);
+  const terkirim = useLiveQuery(async () => !!(await db.notes.where('status').equals('baru').filter((n) => n.jenis === 'kode-baru' && n.kode === c).first()), [c]);
+  if (can('product.manage')) return <div className="empty"><b>Kode {kode} belum terdaftar</b>{onDaftar && <button className="primary" onClick={onDaftar}>Daftarkan kode ini</button>}</div>;
+  const kirim = async () => { try { await kirimCatatanKode(kode, actorOf(user)); toast('Pemilik sudah dikabari'); } catch (e: any) { toast(e.message, 'err'); } };
+  return <div className="empty"><b>Barang belum terdaftar</b>{terkirim ? <p className="ok-line"><Icon name="cek" size={20} />Sudah dikabari</p> : <button className="primary" onClick={kirim}>Kabari pemilik</button>}</div>;
 }

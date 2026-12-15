@@ -36,6 +36,20 @@ export const metodeNama = (k: string) => METODE.find((m) => m.kode === k)?.nama 
 /** Uang laci hanya bergerak dari jualan dan tombol Tambah/Ambil uang. Belanja, utang, dan biaya tunai lain dibayar dari luar laci. */
 const cashAcc = (metode: string) => (metode === 'tunai' ? ACC.KAS : ACC.BANK);
 
+/** Izin akun yang sebenarnya, dibaca dari data (bukan dari tampilan): akun nonaktif atau tak dikenal tidak punya izin apa pun. */
+export async function izinAktor(a: Actor): Promise<Set<string>> {
+  const u = await db.users.get(a.id);
+  if (!u || u.aktif === false) return new Set();
+  return effectivePerms(u, await db.roles.toArray());
+}
+export const PESAN_IZIN = 'Hanya pemilik atau apoteker yang bisa mengubah data barang.';
+/** Tolak bila akun tidak punya salah satu izin. */
+export async function wajibIzin(a: Actor, ...perms: string[]) {
+  const izin = await izinAktor(a);
+  if (!perms.some((p) => izin.has(p))) throw new Error(PESAN_IZIN);
+  return izin;
+}
+
 export const tx = <T,>(fn: () => Promise<T>) => db.transaction('rw', db.tables, fn);
 
 // ---------- Log ----------

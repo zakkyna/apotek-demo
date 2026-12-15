@@ -3,6 +3,7 @@
 // D1 tidak punya transaksi interaktif: semua tulis satu push dikirim dalam satu db.batch() (satu transaksi),
 // dan nomor urut (seq) diambil dari meta di dalam SQL yang sama, jadi perangkat lain tidak pernah melihat celah urutan.
 import { MIGRATIONS } from './migrations.mjs';
+import { perluPenjaga, saringBarang } from './izin-barang.mjs';
 
 const BASE = "(SELECT CAST(value AS INTEGER) FROM meta WHERE key = 'seq')";
 const BUMP = "UPDATE meta SET value = CAST(value AS INTEGER) + json_array_length(?1) WHERE key = 'seq'";
@@ -47,8 +48,20 @@ export class D1Store {
    * sisa stok batch dan terbayar faktur tidak diambil dari perangkat tetapi dihitung ulang di sini.
    */
   async push(changes, deviceId) {
-    const list = changes.filter(({ t, r }) => t && r?.id && typeof r.updatedAt === 'number');
+    let list = changes.filter(({ t, r }) => t && r?.id && typeof r.updatedAt === 'number');
     if (!list.length) return { accepted: 0, kept: 0, seq: await this.headSeq() };
+    // Data barang hanya diterima dari akun yang berizin; yang ditolak dikembalikan sebagai versi induk (null bila belum ada).
+    const rejected = [];
+    if (perluPenjaga(list)) {
+      const { ok, ditolak } = saringBarang(list, { users: await this.all('users'), roles: await this.all('roles') });
+      if (ditolak.length) {
+        const baris = JSON.stringify(ditolak.map(({ t, r }) => [t, r.id]));
+        const ada = new Map((await this.db.prepare("SELECT r.tbl, r.id, r.data FROM rows r JOIN json_each(?1) j ON r.tbl = json_extract(j.value, '$[0]') AND r.id = json_extract(j.value, '$[1]')").bind(baris).all()).results.map((x) => [x.tbl + '\u0000' + x.id, x]));
+        for (const { t, r } of ditolak) { const c = ada.get(t + '\u0000' + r.id); rejected.push({ t, id: r.id, r: c ? JSON.parse(String(c.data)) : null }); }
+      }
+      list = ok;
+      if (!list.length) return { accepted: 0, kept: 0, seq: await this.headSeq(), rejected };
+    }
     const keys = JSON.stringify(list.map(({ t, r }) => [t, r.id]));
     const cur = new Map((await this.db.prepare("SELECT r.tbl, r.id, r.data, r.updatedAt FROM rows r JOIN json_each(?1) j ON r.tbl = json_extract(j.value, '$[0]') AND r.id = json_extract(j.value, '$[1]')").bind(keys).all())
       .results.map((x) => [x.tbl + '\u0000' + x.id, x]));
@@ -79,7 +92,7 @@ export class D1Store {
     if (batches.size) stmts.push(...this.recomputeBatches([...batches]));
     if (purchases.size) stmts.push(...this.recomputePurchases([...purchases]));
     if (stmts.length) await this.db.batch(stmts);
-    return { accepted: out.length, kept, seq: await this.headSeq() };
+    return { accepted: out.length, kept, seq: await this.headSeq(), rejected };
   }
 
   /** Sisa stok batch = jumlah semua mutasi batch itu. Pernyataan untuk db.batch. */

@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { migrate } from './migrations.mjs';
+import { perluPenjaga, saringBarang } from './izin-barang.mjs';
 
 /** Tabel transaksi: selalu baris baru, ID unik, tidak pernah bentrok. */
 export const APPEND_ONLY = new Set(['stockMoves', 'sales', 'returns', 'payablePayments', 'journalEntries', 'changeLogs', 'activityLogs', 'productions', 'stockOpnames', 'reports', 'vouchers']);
@@ -59,6 +60,13 @@ export class SqliteStore {
   push(changes, deviceId) {
     const touchedBatches = new Set(), touchedPurchases = new Set();
     let accepted = 0, kept = 0;
+    // Data barang hanya diterima dari akun yang berizin; yang ditolak dikembalikan sebagai versi induk (null bila belum ada).
+    const rejected = [];
+    if (perluPenjaga(changes)) {
+      const { ok, ditolak } = saringBarang(changes.filter(({ t, r }) => t && r?.id && typeof r.updatedAt === 'number'), { users: this.all('users'), roles: this.all('roles') });
+      for (const { t, r } of ditolak) { const c = this.q.get.get(t, r.id); rejected.push({ t, id: r.id, r: c ? JSON.parse(String(c.data)) : null }); }
+      changes = ok;
+    }
     this.db.exec('BEGIN');
     try {
       for (const { t, r } of changes) {
@@ -79,7 +87,7 @@ export class SqliteStore {
       for (const id of touchedPurchases) this.recomputePurchase(id);
       this.db.exec('COMMIT');
     } catch (e) { this.db.exec('ROLLBACK'); throw e; }
-    return { accepted, kept, seq: this.headSeq() };
+    return { accepted, kept, seq: this.headSeq(), rejected };
   }
 
   /** Sisa stok batch = jumlah semua mutasi batch itu. Dua kasir offline tidak saling menimpa. */

@@ -8,6 +8,7 @@ import { buyCfg } from '../lib/buy';
 import { periodOf, kpi, change, dailySeries, hariBerjalan, plFromBalances } from '../lib/report';
 import { usePrinter } from './Receipt';
 import { DaftarEd, hariIni, usePerhatian } from './Home';
+import { DaftarKodeBaru, useKodeBaru } from './KodeBelumAda';
 import { LaciIngat, useLaci, teksTerakhir } from './Laci';
 import { DayBars, Delta } from '../charts';
 
@@ -94,6 +95,8 @@ function PerluDitindak({ laporan, opname, hapus, openPo, hariIniSales }: { lapor
   const { go } = useApp();
   const { cat, low, ed, due } = usePerhatian();
   const [bukaEd, setBukaEd] = useState(false);
+  const [bukaKode, setBukaKode] = useState(false);
+  const kodeBaru = useKodeBaru();
   const habis = low.filter((p) => cat.stock(p.id) <= 0);
   const urut = [...habis, ...low.filter((p) => cat.stock(p.id) > 0)];
   const tanpa = hariIniSales.filter((s) => s.status !== 'void' && s.tanpaStruk).length, batal = hariIniSales.filter((s) => s.status === 'void').length;
@@ -101,6 +104,7 @@ function PerluDitindak({ laporan, opname, hapus, openPo, hariIniSales }: { lapor
   const lewat = (d: string) => { const n = daysUntil(d); return n < 0 ? `lewat ${-n} hari` : n === 0 ? 'hari ini' : `${n} hari lagi`; };
   const rows = [
     due.length && { k: 'utang', n: due.length, warna: daysUntil(due[0].jatuhTempo) < 0 ? 'late' : 'soon', t: 'Utang harus dibayar', d: `${due[0].supplierNama}, ${rp(due[0].total - due[0].terbayar)}, ${lewat(due[0].jatuhTempo)}`, a: 'Bayar', on: () => go('utang') },
+    kodeBaru.length && { k: 'kode', n: kodeBaru.length, warna: 'soon', t: 'Barang belum terdaftar', d: `${kodeBaru.length} kode dari kasir`, a: 'Lihat', on: () => setBukaKode(true) },
     laporan && { k: 'laporan', n: laporan, warna: 'late', t: 'Laporan pelanggan', d: 'Belum ditangani', a: 'Lihat', on: () => go('awas') },
     opname && { k: 'opname', n: 1, warna: 'soon', t: 'Stock opname menunggu disetujui', d: `${opname.cakupan}, dihitung ${opname.dikirimOleh}`, a: 'Periksa', on: () => go('opname') },
     hapus + tanpa + batal && { k: 'kasir', n: hapus + tanpa + batal, warna: 'soon', t: 'Cek kasir hari ini', d: [batal && `${batal} transaksi dibatalkan`, hapus && `${hapus} barang dihapus`, tanpa && `${tanpa} transaksi tanpa struk`].filter(Boolean).join(', '), a: 'Lihat', on: () => go('awas') },
@@ -115,6 +119,7 @@ function PerluDitindak({ laporan, opname, hapus, openPo, hariIniSales }: { lapor
         <button className="ghost" aria-label={`${r.a}: ${r.t}`} aria-expanded={r.k === 'ed' ? bukaEd : undefined} onClick={r.on}>{r.a}</button></li>
       {r.k === 'ed' && bukaEd && <li className="isi"><div className="grow"><DaftarEd cat={cat} ed={ed} /></div></li>}
     </React.Fragment>)}</ul> : <p className="ok-line"><Icon name="cek" size={20} />Semua beres</p>}
+    {bukaKode && <DaftarKodeBaru onClose={() => setBukaKode(false)} />}
   </section>;
 }
 

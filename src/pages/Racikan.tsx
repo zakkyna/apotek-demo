@@ -51,7 +51,7 @@ export function Racikan() {
 }
 
 function RacikanForm({ r, cat, onClose, onSaved }: { r: any; cat: any; onClose: () => void; onSaved: () => void }) {
-  const { can, approve, toast, user } = useApp();
+  const { can, toast, user } = useApp();
   const unit = r ? cat.unitsOf(r.productId)[0] : null;
   const [f, setF] = useState<RacikanIn>(() => r ? { id: r.id, nama: r.nama, satuanHasil: r.satuanHasil, hasilPerResep: r.hasilPerResep, biayaRacik: r.biayaRacik || 0, komponen: r.komponen.map((k: any) => ({ ...k })), hargaJual: unit?.hargaJual || 0 } : { nama: '', satuanHasil: 'bungkus', hasilPerResep: 10, biayaRacik: 2000, komponen: [], hargaJual: 0 });
   const [q, setQ] = useState('');
@@ -63,9 +63,7 @@ function RacikanForm({ r, cat, onClose, onSaved }: { r: any; cat: any; onClose: 
   const est = useAsync(() => recipeEstimate(f, 1), [JSON.stringify([f.komponen, f.hasilPerResep, f.biayaRacik])]);
   const saran = f.komponen.length ? est?.hargaDefault || 0 : 0;
   const save = async () => {
-    let by: any = null;
-    if (r && unit && unit.hargaJual !== f.hargaJual) { by = await approve('price.change', `Ubah harga ${f.nama} dari ${rp(unit.hargaJual)} jadi ${rp(f.hargaJual)}`); if (!by) return; }
-    try { await saveRacikan(f, actorOf(user), by ? actorOf(by) : null); toast(r ? 'Perubahan tersimpan' : `${f.nama.trim()} ditambahkan`); onSaved(); }
+    try { await saveRacikan(f, actorOf(user)); toast(r ? 'Perubahan tersimpan' : `${f.nama.trim()} ditambahkan`); onSaved(); }
     catch (e: any) { toast(e.message, 'err'); }
   };
   return (

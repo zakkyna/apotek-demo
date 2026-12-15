@@ -10,8 +10,9 @@ import { rp, num, ymd, tgl, daysUntil } from '../lib/fmt';
 import { findUnit, sepertiKode } from '../lib/scan';
 import { printLabel, printerState, browserPrint } from '../lib/printer';
 import { useCatalog, stockText } from './Pos';
-import { BarangForm, KodeBaru } from './BarangForm';
+import { BarangForm, KodeBaru, KodeTakDikenal } from './BarangForm';
 import { TerimaBarang } from './Terima';
+import { KodeBaruPanel } from './KodeBelumAda';
 
 /** Data induk: satu barang satu baris. Stok ditambah lewat Terima barang ke barang yang sudah ada. */
 export function Products() {
@@ -51,7 +52,8 @@ export function Products() {
           {kelola && <TopButton primary label="Barang baru" short="Barang" icon="plus" onClick={() => setBaru({ nama: '', barcode: '' })} />}
         </div>
       </div>
-      <ScanBox label="Cari barang" placeholder="Scan atau ketik nama barang" value={s} onChange={setS} grab onCode={(c) => { const u = findUnit(c, cat.units); if (u) setBuka(u.productId); else if (rows.length === 1) setBuka(rows[0].p.id); else if (!rows.length && sepertiKode(c)) setKode(c); }} />
+      {!user.isOwner && <KodeBaruPanel />}
+      <ScanBox label="Cari barang" placeholder="Scan atau ketik nama barang" value={s} onChange={setS} grab onCode={(c) => { const u = findUnit(c, cat.units); if (u) setBuka(u.productId); else if (rows.length === 1) setBuka(rows[0].p.id); else if (!rows.length && kelola && sepertiKode(c)) setKode(c); }} />
       <div className="chips">{[['semua', 'Semua'], ['rendah', 'Hampir habis'], ['ed', 'Segera kedaluwarsa'], ...(user.isOwner && mati.length ? [['mati', 'Diarsipkan']] : [])].map(([k, l]) => <button key={k} className={filter === k ? 'act' : ''} aria-pressed={filter === k} onClick={() => setFilter(k)}>{l}<span className="cnt">{jml(k)}</span></button>)}</div>
       {rows.length > 0 && <div className="scroll">
         <table className="stack">
@@ -70,7 +72,7 @@ export function Products() {
           </tbody>
         </table>
       </div>}
-      {!rows.length && (s.trim() ? <div className="empty"><b>{angka ? `Kode ${s.trim()} belum terdaftar` : `"${s.trim()}" belum ada`}</b>{angka ? <button className="primary" onClick={() => setKode(s.trim())}>Daftarkan kode ini</button> : kelola && <button className="primary" onClick={() => setBaru({ nama: s.trim(), barcode: '' })}>Tambah barang baru</button>}</div> : semua.length ? <Empty title="Tidak ada" /> : <div className="empty"><b>Belum ada barang</b>{kelola && <button className="primary" onClick={() => setBaru({ nama: '', barcode: '' })}>Tambah barang pertama</button>}</div>)}
+      {!rows.length && (s.trim() ? (angka ? <KodeTakDikenal kode={s.trim()} onDaftar={() => setKode(s.trim())} /> : <div className="empty"><b>"{s.trim()}" belum ada</b>{kelola && <button className="primary" onClick={() => setBaru({ nama: s.trim(), barcode: '' })}>Tambah barang baru</button>}</div>) : semua.length ? <Empty title="Tidak ada" /> : <div className="empty"><b>Belum ada barang</b>{kelola && <button className="primary" onClick={() => setBaru({ nama: '', barcode: '' })}>Tambah barang pertama</button>}</div>)}
       {buka && <ProductDetail id={buka} cat={cat} onClose={() => setBuka(null)} onTambah={() => { setTerima(buka); setBuka(null); }} />}
       {baru && <BarangForm {...baru} products={[...cat.products, ...mati]} onClose={() => setBaru(null)} onPilih={(p) => { setBaru(null); setBuka(p.id); }} onSaved={(p) => { setBaru(null); setS(''); setBuka(p.id); }} />}
       {kode && <KodeBaru code={kode} cat={cat} onClose={() => setKode('')} onDone={(u, p) => { setKode(''); setS(''); setBuka(u ? u.productId : p.id); }} />}
