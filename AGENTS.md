@@ -7,7 +7,7 @@
 
 ## Aturan proyek
 - Satu repo untuk satu prototype, bukan monorepo.
-- Jangan push ke GitHub: akun GitHub belum ditentukan.
+- Push hanya ke remote demo `git@github.com:zakkyna/apotek-demo.git` (public): cek rahasia sebelum push. Repo `apotek-production` (private) untuk kode produksi nanti, jangan push prototype ke sana.
 - Cek: `npm run check` (cek tipe + semua tes).
 - Demo: `npm run build`, lalu
   `wrangler pages deploy dist --project-name apotek-demo --branch main --force`
