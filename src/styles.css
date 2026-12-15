@@ -271,12 +271,13 @@ section.card { margin: 12px 0; }
 .rw-l { list-style: none; margin: 12px 0 0; padding: 0; } .rw-l li { padding: 8px 0; border-top: 1px solid var(--line); } .rw-l code, .rw-l pre { display: block; font: 400 .8125rem/1.45 "Source Code Pro", monospace; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--muted); margin: 4px 0 0; }
 .rw-l summary { display: flex; align-items: flex-start; gap: 12px; min-height: var(--tap); cursor: pointer; list-style: none; } .rw-l summary > span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; } .rw-l summary small { display: block; }
 .rw-d { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 16px; margin: 0; } .rw-d dt { color: var(--muted); } .rw-d dd { margin: 0; overflow-wrap: anywhere; }
-/* Laci kosong di sekeliling, hanya bidang dan gagang kecil */
+/* Laci kosong di sekeliling: hanya tekstur latar (garis tipis, kenop datar redup), memudar di atas.
+   Tidak boleh terlihat timbul atau bisa ditekan, supaya tidak tertukar dengan tombol angka PIN. */
 .rest { flex: 1; min-height: 72px; background:
-  radial-gradient(circle at 50% 50%, #e9c987 0 1.5px, #b98c3f 4px, #79561f 7px, transparent 7.6px) 0 0 / calc(100% / var(--cols)) var(--lh),
-  linear-gradient(to right, var(--bottle-deep) 2px, transparent 2px) 0 0 / calc(100% / var(--cols)) var(--lh),
-  linear-gradient(var(--bottle-deep) 2px, rgb(255 255 255 / .09) 2px 3px, transparent 3px) 0 0 / 100% var(--lh),
-  linear-gradient(#134437, #0f3c30); }
+  radial-gradient(circle at 50% 50%, rgb(199 154 75 / .35) 0 3px, transparent 3.6px) 0 0 / calc(100% / var(--cols)) var(--lh),
+  linear-gradient(to right, rgb(8 39 31 / .6) 1px, transparent 1px) 0 0 / calc(100% / var(--cols)) var(--lh),
+  linear-gradient(rgb(8 39 31 / .6) 1px, transparent 1px) 0 0 / 100% var(--lh);
+  -webkit-mask-image: linear-gradient(transparent, #000 120px); mask-image: linear-gradient(transparent, #000 120px); }
 .pin-view { display: grid; grid-template-columns: minmax(0, 560px) 320px; gap: 32px; align-items: center; padding: 8px clamp(20px, 5vw, 80px) 48px; }
 .pin-who { padding: 32px 24px; text-align: center; width: 100%; align-self: stretch; display: flex; flex-direction: column; justify-content: center; }
 .pin-who h2 { font: 400 3rem/1.05 var(--display); margin: 0; }
