@@ -287,10 +287,13 @@ section.card { margin: 12px 0; }
 .pin { position: absolute; inset: 0; opacity: 0; height: 100%; cursor: default; }
 .pin-slots:focus-within i { border-bottom-color: #a77a2e; }
 .pin-who .err { margin: 8px auto 0; }
-.keypad { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; background: var(--bottle-deep); padding: 2px; border-radius: var(--r-m); }
-.keypad button { min-height: 72px; border: 0; border-radius: var(--r-s); background: var(--bottle-2); color: var(--cream); font: 600 1.5rem/1 var(--num); }
-.keypad button:hover:not(:disabled) { background: #1c5848; }
-.keypad button.ghost { padding: 0 4px; white-space: normal; font: 600 1rem/1 var(--num); background: transparent; }
+/* Tombol angka bundar dan terang, supaya tidak menyatu dengan pola laci (kotak gelap berkenop) di bawahnya. */
+.keypad { --key: 72px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 12px; justify-items: center; align-items: center; padding: 4px 0 8px; }
+.keypad button { width: var(--key); height: var(--key); min-height: 0; padding: 0; border: 0; border-radius: 50%; background: var(--cream); color: var(--bottle); font: 600 1.75rem/1 var(--num); box-shadow: 0 3px 0 var(--brass), 0 8px 16px rgb(0 0 0 / .35); transition: transform .08s var(--ease), box-shadow .08s var(--ease); }
+@media (hover: hover) { .keypad button:hover:not(:disabled) { background: var(--paper); } .keypad button.ghost:hover:not(:disabled) { background: rgb(243 234 212 / .1); } }
+.keypad button:active { transform: translateY(3px); box-shadow: 0 0 0 var(--brass), 0 3px 8px rgb(0 0 0 / .35); }
+.keypad button.ghost { width: auto; min-width: var(--key); padding: 0 8px; border-radius: var(--r-m); background: transparent; color: var(--cream); box-shadow: none; white-space: normal; font: 600 1rem/1.2 var(--num); }
+.keypad button.ghost:active { transform: none; }
 
 /* ---------- Beranda ---------- */
 .hello { margin-bottom: 16px; }
@@ -633,7 +636,7 @@ section.card { margin: 12px 0; }
   .cabinet.su-org { grid-template-columns: repeat(2, 1fr); } .su-org .drawer { min-height: 132px; padding: 10px 10px 40px; } .su-org .drawer .etiket b { font-size: 1.375rem; }
   .receipt.w80 { font-size: 10px; padding: 12px 6px; } .receipt.w80 .big { font-size: 20px; }
   .login.pin-on .sign { padding-bottom: 8px; } .login.pin-on .sign h1 { font-size: 1.75rem; }
-  .pin-view { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 8px 20px 24px; } .pin-who { padding: 16px; } .pin-who h2 { font-size: 1.875rem; } .pin-who h2 + p { font-size: 1rem; margin-top: 4px; } .pin-slots { margin-top: 12px; } .keypad button { min-height: 60px; }
+  .pin-view { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 8px 20px 24px; } .pin-who { padding: 16px; } .pin-who h2 { font-size: 1.875rem; } .pin-who h2 + p { font-size: 1rem; margin-top: 4px; } .pin-slots { margin-top: 12px; } .keypad { --key: 64px; }
 
   /* Beranda */
   .page-h > .row { flex: 1 1 100%; justify-content: flex-start; } .page-h > .row :is(input, select) { flex: 1 1 140px; }
