@@ -67,7 +67,7 @@ tests/                tes otomatis (vitest)
 
 1. Sekali saja, di laptop Anda: `npm run license:keygen -- --out ~/rahasia/apotek-license`.
    Kunci publik otomatis tertanam ke `server/license-key.mjs`. Simpan `private.pem` di luar repo.
-   Kunci di `tools/license/dev-keys/` hanya untuk uji (lihat README di sana).
+   Kunci yang tertanam sekarang masih kunci uji: ganti dengan langkah ini sebelum build dibagikan ke klien.
 2. Klien membuka aplikasi, layar aktivasi menampilkan kode perangkat, mis. `APT-7K2Q-9MXD-4HVA`.
 3. Anda menerbitkan kunci:
    `npm run license:issue -- --key ~/rahasia/apotek-license/private.pem --device APT-7K2Q-9MXD-4HVA --customer "Apotek Sehat" --modes desktop,lan --devices 5 --expires 2027-12-31`
