@@ -22,6 +22,11 @@ export const onSync = (f: () => void) => { listeners.add(f); return () => { list
 function set(p: Partial<SyncState>) { state = { ...state, ...p }; listeners.forEach((f) => f()); }
 
 const T = (t: string) => (db as any)[t];
+/** Toko di induk, ikut dikirim supaya induk demo bersama bisa menolak data dari sebelum reset. Server Node mengabaikannya. */
+const toko = () => (session.storeId ? 'store=' + encodeURIComponent(session.storeId) : '');
+let storeGone: (() => void) | null = null;
+/** Dipanggil saat induk menjawab bahwa datanya sudah dikosongkan (kode 'store'). */
+export function onStoreGone(f: () => void) { storeGone = f; }
 
 export async function pendingCount() {
   let n = 0;
@@ -39,7 +44,7 @@ export async function pushOnce(): Promise<number> {
       for (const r of rows) changes.push({ t, r });
     }
     if (!changes.length) return sent;
-    await api('/api/sync/push', { body: { changes }, timeoutMs: 60000 });
+    await api('/api/sync/push?' + toko(), { body: { changes }, timeoutMs: 60000 });
     await db.transaction('rw', TABLE_NAMES.map(T), async () => {
       for (const { t, r } of changes) {
         const cur = await T(t).get(r.id);
@@ -54,7 +59,7 @@ export async function pushOnce(): Promise<number> {
 export async function pullOnce(): Promise<number> {
   let got = 0;
   for (;;) {
-    const r = await api<{ rows: { t: string; r: any }[]; next: number; more: boolean }>(`/api/sync/pull?since=${session.seq}&limit=1000`, { timeoutMs: 60000 });
+    const r = await api<{ rows: { t: string; r: any }[]; next: number; more: boolean }>(`/api/sync/pull?since=${session.seq}&limit=1000&${toko()}`, { timeoutMs: 60000 });
     if (r.rows.length) {
       await db.transaction('rw', TABLE_NAMES.map(T), async () => {
         for (const { t, r: row } of r.rows) {
@@ -92,6 +97,7 @@ export function syncNow(): Promise<void> {
       set({ lastOk: Date.now(), lastError: null, errorCode: null, online: true });
     } catch (e: any) {
       const code = e instanceof ApiError ? e.code || (e.status === 0 ? 'offline' : String(e.status)) : 'client';
+      if (code === 'store' && storeGone) return storeGone();
       if (code !== 'offline') clientLog('error', 'sinkron gagal: ' + e.message, { code, detail: e?.detail });
       set({ lastError: e.message, errorCode: code, online: code !== 'offline' });
     } finally {

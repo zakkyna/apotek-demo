@@ -32,6 +32,7 @@ import { daftarPerangkat } from './lib/perangkat';
 import { syncNow } from './sync/engine';
 import { clientLog } from './platform/clientLog';
 import { APP_MODE } from './platform/host';
+import { bersama } from './sync/bersama';
 
 type Page = { key: string; label: string; short: string; icon: string; group: string; ok: (c: (p: string) => boolean, u: any) => boolean; C: React.FC };
 const PAGES: Page[] = [
@@ -133,7 +134,7 @@ export default function App() {
   // Perangkat terdaftar sendiri begitu apoteknya ada. Di aplikasi terpasang, daftar dari server ditarik dulu supaya nomornya tidak kembar.
   useEffect(() => {
     if (!settings.id) return;
-    (APP_MODE === 'app' ? syncNow() : Promise.resolve()).then(() => daftarPerangkat()).catch((e) => clientLog('error', 'gagal mendaftarkan perangkat', e));
+    (APP_MODE === 'app' || bersama ? syncNow() : Promise.resolve()).then(() => daftarPerangkat()).catch((e) => clientLog('error', 'gagal mendaftarkan perangkat', e));
   }, [settings.id]);
 
   // Yang lupa menekan Akhiri kerja ditutup sendiri begitu harinya habis.
@@ -177,7 +178,7 @@ export default function App() {
           <div className={'brand' + (menuOpen || (cur && cur.key !== 'beranda') ? ' lg' : '')}><span className="logo"><Cross /></span><b>{settings.namaApotek || 'Apotek'}</b></div>
           <div className="top-t" role="heading" aria-level={1}>{menuOpen ? 'Menu lainnya' : cur?.key === 'beranda' ? '' : cur?.label}</div>
           <div id="top-slot" />
-          {APP_MODE === 'app' && <SyncChip />}
+          {(APP_MODE === 'app' || bersama) && <SyncChip />}
           <span className="who">{nama}<small>{peran}</small></span>
           {user.isOwner ? <button className="ghost out-b" onClick={logout} title="Keluar dari akun ini"><Icon name="keluar" size={20} /><span className="hide-s">Keluar</span></button>
             : kerjaku && <JamKerja mulai={kerjaku.mulaiAt} onAkhiri={mulaiAkhiri} />}

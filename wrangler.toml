@@ -1,0 +1,10 @@
+# Demo bersama di Cloudflare Pages (https://apotek-demo.pages.dev): tampilan dari dist/, API dari functions/, data di D1.
+# Deploy: npm run build lalu wrangler pages deploy dist --project-name apotek-demo --branch main
+name = "apotek-demo"
+pages_build_output_dir = "dist"
+compatibility_date = "2026-11-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "apotek-demo"
+database_id = "73d58170-d021-40ef-91c6-adb6e2a0a26b"

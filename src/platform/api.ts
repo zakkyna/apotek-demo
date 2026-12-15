@@ -23,5 +23,5 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
   return data as T;
 }
 
-export type Health = { ok: boolean; mode: 'desktop' | 'lan' | 'cloud'; version: string; schema: number; licensed: boolean; empty: boolean; seq: number; storeId: string };
+export type Health = { ok: boolean; mode: 'desktop' | 'lan' | 'cloud' | 'demo'; version: string; schema: number; licensed: boolean; empty: boolean; seq: number; storeId: string };
 export type LicenseStatus = { ok: boolean; reason: string | null; message: string | null; device: string | null; license: any; notRequired?: boolean };

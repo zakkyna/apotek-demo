@@ -10,6 +10,7 @@ import { unduhCadangan } from './Perawatan';
 import { usePrinter, blockedMsg } from './Receipt';
 import { APP_MODE } from '../platform/host';
 import { SyncPanel } from './SyncPanel';
+import { bersama } from '../sync/bersama';
 import { BUY_DEFAULT } from '../lib/buy';
 import { DEFAULT_KALIMAT, paperUsed, resetPaper, paperLeft } from '../lib/fraud';
 
@@ -113,10 +114,10 @@ function SettingsForm() {
         <div className="row wrap"><button onClick={() => go('perangkat')}>Lihat semua perangkat</button><button onClick={() => unduhCadangan(actorOf(user))}>Unduh data untuk teknisi</button></div>
       </Fold>
       {APP_MODE === 'app' && <SyncPanel />}
-      {APP_MODE === 'demo' && <Fold title="Reset data">
+      {APP_MODE === 'demo' && (!bersama || user.isOwner || user.isSuper) && <Fold title="Reset data">
         <div className="row"><button className="danger" onClick={() => setAsk(true)}>Reset data</button></div>
       </Fold>}
-      {ask && <ResetData onBatal={() => setAsk(false)} />}
+      {ask && <ResetData user={user} onBatal={() => setAsk(false)} />}
     </div>
   );
 }
