@@ -735,7 +735,8 @@ section.card { margin: 12px 0; }
 .mirip, .ganda { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-radius: var(--r-m); background: var(--surface-2); margin: 8px 0; } .mirip > span, .ganda > span { flex: 1 1 100%; }
 .mirip button { min-height: 40px; height: auto; white-space: normal; text-align: left; padding: 6px 12px; } .ganda, .mirip.sama { background: var(--amber-soft); }
 .satuan-l { display: flex; flex-direction: column; gap: 12px; margin: 4px 0 12px; }
-.satuan { display: grid; grid-template-columns: 1fr 90px 1fr 1.6fr; gap: 8px 12px; align-items: end; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-m); } .satuan label { min-width: 0; }
+.bc-b { display: flex; flex-direction: column; gap: 4px; margin-bottom: 4px; }
+.satuan { display: grid; grid-template-columns: 1fr 90px 1fr; gap: 8px 12px; align-items: end; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-m); } .satuan label { min-width: 0; }
 .sat-a { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0 16px; } .sat-a:empty { display: none; }
 .lain { margin: 12px 0; } .lain summary { cursor: pointer; display: flex; align-items: center; gap: 4px; min-height: 44px; font-weight: 600; }
 .stok-b { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; } .stok-b b { font: 600 1.375rem/1.3 var(--num); } .stok-b span:first-child { color: var(--muted); }
@@ -776,7 +777,7 @@ section.card { margin: 12px 0; }
   .izin-i { flex-direction: column; align-items: stretch; padding: 10px 16px; } .izin-i .row button { flex: 1; } .izin > .link { margin: 0 16px 8px; }
 }
 @media (max-width: 600px) {
-  .satuan { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .satuan .bc { grid-column: 1 / -1; } .satuan label:nth-child(3) { grid-column: 1 / -1; }
+  .satuan { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .satuan label:nth-child(3) { grid-column: 1 / -1; }
   .lot > label:first-child { flex: 1 1 100%; } .lot .lot-j { flex: 1 1 100%; } .lot > .nb { flex: 1; } .harga-b { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .bahan { grid-template-columns: 72px minmax(0, 1fr) 44px; } .bahan b { grid-column: 1 / -1; }
   .cakup { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cakup button { padding: 10px 12px; } .cakup button:first-child { grid-column: 1 / -1; }

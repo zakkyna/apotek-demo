@@ -82,7 +82,7 @@ describe('data induk', () => {
   it('barang yang sama ditolak walau penulisannya beda, termasuk barcode yang sudah dipakai', async () => {
     const u = [{ id: 'x1', nama: 'pcs', isiPcs: 1, hargaJual: 100 }];
     await expect(brg.saveProduct({ nama: 'PARACETAMOL  500mg Tablet', aktif: true }, u, RINA)).rejects.toThrow('sudah ada');
-    const bc = (await dbm.db.productUnits.get('p-para-strip')).barcode;
+    const bc = (await dbm.db.productUnits.get('p-para-pcs')).barcode;
     await expect(brg.saveProduct({ nama: 'Barang lain', aktif: true }, [{ ...u[0], barcode: bc }], RINA)).rejects.toThrow('sudah dipakai');
   });
   it('dosis berbeda bukan barang yang sama', () => { expect(brg.normNama('Dexamethasone 0,5 mg')).not.toBe(brg.normNama('Dexamethasone 5 mg')); });
@@ -101,12 +101,30 @@ describe('scan', () => {
     for (const x of ['Vitamin D3 1000', 'Paracetamol500', 'amox']) expect(sepertiKode(x)).toBe(false);
   });
   it('barcode kemasan didaftarkan sekali, lalu langsung dikenali; barcode utama tidak tertimpa', async () => {
-    const lama = (await dbm.db.productUnits.get('p-para-strip')).barcode;
+    const lama = (await dbm.db.productUnits.get('p-para-pcs')).barcode;
     expect(findUnit('8998667100428', await dbm.db.productUnits.toArray())).toBeNull();
     await brg.linkBarcode('p-para-strip', '8998667100428', RINA);
     const us = await dbm.db.productUnits.toArray();
-    expect(findUnit('8998667100428', us).id).toBe('p-para-strip'); expect(findUnit(lama, us).id).toBe('p-para-strip');
+    // Barcode per barang: dipasang di satuan terkecil walau yang dipilih strip.
+    expect(findUnit('8998667100428', us).id).toBe('p-para-pcs'); expect(findUnit(lama, us).id).toBe('p-para-pcs');
     await expect(brg.linkBarcode('p-amox-strip', '8998667100428', RINA)).rejects.toThrow('sudah dipakai');
+  });
+  it('barcode lama per satuan dipindah ke satuan terkecil; scan memasukkan satuan terkecil', async () => {
+    await dbm.put('productUnits', { ...(await dbm.db.productUnits.get('p-ctm-pcs')), barcode: null });
+    await dbm.put('productUnits', { ...(await dbm.db.productUnits.get('p-ctm-strip')), barcode: '8990000000424' });
+    await dbm.put('productUnits', { ...(await dbm.db.productUnits.get('p-ctm-box')), barcode: '8990000000431' });
+    expect(await brg.satukanBarcodeLama()).toBeGreaterThan(0);
+    const us = await dbm.db.productUnits.where('productId').equals('p-ctm').toArray();
+    expect(us.find((u: any) => u.nama === 'pcs').barcode).toBe('8990000000424');
+    expect(us.filter((u: any) => u.nama !== 'pcs').every((u: any) => !u.barcode)).toBe(true);
+    expect(findUnit('8990000000424', await dbm.db.productUnits.toArray()).id).toBe('p-ctm-pcs');
+    expect(findUnit('8990000000431', await dbm.db.productUnits.toArray())).toBeNull();
+    expect(await brg.satukanBarcodeLama()).toBe(0);
+  });
+  it('simpan barang: barcode yang terisi di strip tetap jadi barcode barang di satuan terkecil', async () => {
+    const saved = await brg.saveProduct({ nama: 'Uji Barcode Barang', golongan: 'Bebas', aktif: true }, [{ id: 'ub-pcs', nama: 'pcs', isiPcs: 1, hargaJual: 100 }, { id: 'ub-strip', nama: 'strip', isiPcs: 10, hargaJual: 900, barcode: '8990000000998' }], RINA);
+    const us = await dbm.db.productUnits.where('productId').equals(saved.id).toArray();
+    expect(us.find((u: any) => u.id === 'ub-pcs').barcode).toBe('8990000000998'); expect(us.find((u: any) => u.id === 'ub-strip').barcode).toBeNull();
   });
   it('member hanya ketemu lewat kartu atau nomor lengkap', async () => {
     const ms = await dbm.db.members.toArray();

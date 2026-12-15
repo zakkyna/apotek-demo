@@ -6,6 +6,7 @@ import App from './App';
 import { APP_MODE } from './platform/host';
 import { Boot } from './pages/Connect';
 import { mulaiBersama } from './sync/bersama';
+import { satukanBarcodeLama } from './lib/barang';
 import { installErrorCapture, clientLog } from './platform/clientLog';
 import '@fontsource/gloock/latin-400.css';
 import './fonts.css';
@@ -19,6 +20,7 @@ import './styles.css';
       await initDb();
       await sesuaikanDemoLama();
       await mulaiBersama();
+      await satukanBarcodeLama();
       createRoot(root).render(<App />);
     } else {
       // Mode terpasang: database perangkat sendiri, data dari server induk.

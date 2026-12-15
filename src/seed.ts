@@ -7,6 +7,7 @@ import { submitReport } from './lib/fraud';
 import { isiLaci, gerakLaci, hitungLaci, saldoLaci } from './lib/laci';
 import { mulaiKerja, selesaiKerja } from './lib/absen';
 import { ymd, DAY, startOfDay } from './lib/fmt';
+import { satukanKode } from './lib/barang';
 
 const U = (productId: string, nama: string, isiPcs: number, hargaJual: number, barcode: string | null = null) => ({ id: `${productId}-${nama}`, productId, nama, isiPcs, hargaJual, barcode: barcode && ean13(barcode.slice(0, 12)) });
 
@@ -48,7 +49,7 @@ async function seed() {
 
   for (const p of PRODUCTS) {
     await put('products', { id: p.id, sku: p.sku, nama: p.nama, tipe: 'obat', golongan: p.golongan, minStok: p.minStok, aktif: true });
-    for (const [n, isi, h, bc] of p.units) await put('productUnits', U(p.id, n, isi, h, bc));
+    for (const u of satukanKode(p.units.map(([n, isi, h, bc]: any) => U(p.id, n, isi, h, bc)))) await put('productUnits', u);
   }
   await put('products', { id: 'p-rac-a', sku: 'RAC-001', nama: 'Racikan A (puyer demam)', tipe: 'racikan', golongan: 'Racikan', minStok: 5, aktif: true });
   await put('productUnits', U('p-rac-a', 'bungkus', 1, 3000, '8990000000127'));

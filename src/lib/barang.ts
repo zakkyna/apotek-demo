@@ -41,12 +41,42 @@ async function nextSku() {
 
 const U = (u: any) => ({ ...u, nama: String(u.nama || '').trim(), isiPcs: Number(u.isiPcs) || 0, barcode: u.barcode ? String(u.barcode).trim() : null });
 
+/**
+ * Barcode dicatat per barang, bukan per satuan: semua kode dipasang di satuan terkecil (isi 1),
+ * jadi scan selalu memasukkan satuan terkecil. Kode utama: milik satuan terkecil, kalau kosong yang pertama terisi.
+ */
+export function satukanKode(units: any[]) {
+  const kecil = units.find((u) => Number(u.isiPcs) === 1) || units[0];
+  const utama = kecil?.barcode || units.map((u) => u.barcode).find(Boolean) || null;
+  const lain = [...new Set(units.flatMap((u) => u.barcodeLain || []))].filter((c) => c && c !== utama);
+  return units.map((u) => {
+    if (u === kecil) { const r: any = { ...u, barcode: utama }; if (lain.length || u.barcodeLain) r.barcodeLain = lain; return r; }
+    const r: any = { ...u, barcode: null }; if (u.barcodeLain) r.barcodeLain = []; return r;
+  });
+}
+
+/** Data lama yang barcodenya per satuan dipindah ke satuan terkecil. Hanya menulis baris yang berubah, aman dijalankan berulang. */
+export async function satukanBarcodeLama() {
+  const semua = await db.productUnits.toArray();
+  const per = new Map<string, any[]>();
+  for (const u of semua) per.set(u.productId, [...(per.get(u.productId) || []), u]);
+  let n = 0;
+  for (const us of per.values()) {
+    const urut = [...us].sort((a, b) => (a.isiPcs || 0) - (b.isiPcs || 0));
+    for (const [i, u] of satukanKode(urut).entries()) {
+      if ((u.barcode || null) === (urut[i].barcode || null) && codesOf(u).join() === codesOf(urut[i]).join()) continue;
+      await put('productUnits', u); n++;
+    }
+  }
+  return n;
+}
+
 /** Simpan barang baru atau perubahan barang. Menolak barang yang sudah ada. */
 export async function saveProduct(prod: any, unitsIn: any[], actor: Actor, approver?: Actor | null) {
   return tx(async () => {
     const nama = String(prod.nama || '').trim().replace(/\s+/g, ' ');
     if (!nama) throw new Error('Isi nama barang');
-    const units = unitsIn.map(U);
+    const units = satukanKode(unitsIn.map(U));
     if (!units.some((u) => u.isiPcs === 1)) throw new Error('Tambahkan satuan terkecil yang isinya 1');
     if (units.some((u) => !u.nama || !Number.isInteger(u.isiPcs) || u.isiPcs < 1)) throw new Error('Lengkapi nama dan isi tiap satuan');
     if (new Set(units.map((u) => u.nama.toLowerCase())).size !== units.length) throw new Error('Nama satuan tidak boleh sama');
@@ -78,12 +108,14 @@ export async function saveProduct(prod: any, unitsIn: any[], actor: Actor, appro
   });
 }
 
-/** Daftarkan kode hasil scan ke satuan barang yang sudah ada, supaya scan berikutnya langsung ketemu. */
+/** Daftarkan kode hasil scan ke barang yang sudah ada (disimpan di satuan terkecilnya), supaya scan berikutnya langsung ketemu. */
 export async function linkBarcode(unitId: string, code: string, actor: Actor, approver?: Actor | null) {
   return tx(async () => {
     const c = normCode(code);
-    const u = await db.productUnits.get(unitId);
-    if (!c || !u) throw new Error('Barcode kosong');
+    const u0 = await db.productUnits.get(unitId);
+    if (!c || !u0) throw new Error('Barcode kosong');
+    // Barcode per barang: selalu dipasang di satuan terkecil barang itu.
+    const u = (await db.productUnits.where('productId').equals(u0.productId).toArray()).find((x) => x.isiPcs === 1) || u0;
     const dup = await findDuplicate({ id: null }, [{ barcode: c }]);
     if (dup) throw new BarangGanda(dup.produk, dup.sebab);
     const rec = await put('productUnits', u.barcode ? { ...u, barcodeLain: [...(u.barcodeLain || []), c] } : { ...u, barcode: c });
