@@ -52,8 +52,10 @@ const aksiTeks = (a: string) => AKSI[a] || a;
 export function Activity() {
   const { page } = useApp();
   const preUser = page?.split('/')[1] || '';
-  const all = useLiveQuery(() => db.activityLogs.orderBy('createdAt').reverse().toArray(), []) || [];
-  const users = useLiveQuery(() => db.users.toArray(), []) || [];
+  // Superadmin (pengembang) bukan karyawan: akun dan catatannya tidak ditampilkan di sini.
+  const users = useLiveQuery(() => db.users.filter((x) => !x.isSuper).toArray(), []) || [];
+  const superIds = useLiveQuery(async () => new Set((await db.users.filter((x) => !!x.isSuper).toArray()).map((x) => x.id)), []);
+  const all = (useLiveQuery(() => db.activityLogs.orderBy('createdAt').reverse().toArray(), []) || []).filter((a) => superIds && !superIds.has(a.userId));
   const perangkat = useLiveQuery(() => db.devices.toArray(), []) || [];
   const [tab, setTab] = useState(preUser ? 'semua' : 'akun');
   const [u, setU] = useState(preUser);
